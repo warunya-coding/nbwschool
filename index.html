@@ -1,0 +1,4291 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>โรงเรียนหนองบัววิทยายน — แผนที่โรงเรียน 3 มิติ</title>
+    <meta
+      name="description"
+      content="แผนที่โรงเรียนหนองบัววิทยายน 3 มิติแบบโต้ตอบได้ (Interactive 3D School Campus Map / Digital Twin) พร้อมระบบกลางวัน-กลางคืน สภาพอากาศ ป้ายชื่ออาคาร และแผนที่ย่อ"
+    />
+    <meta property="og:title" content="โรงเรียนหนองบัววิทยายน — แผนที่โรงเรียน 3 มิติ" />
+    <meta
+      property="og:description"
+      content="สำรวจแผนที่โรงเรียนหนองบัววิทยายนในรูปแบบ 3 มิติ Digital Twin พร้อมควบคุมเวลา สภาพอากาศ มุมกล้อง และข้อมูลอาคารเรียนครบทุกจุด"
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+      }
+    </script>
+
+    <style>
+      :root {
+        --glass-bg: rgba(255, 255, 255, 0.84);
+        --glass-bg-strong: rgba(255, 255, 255, 0.94);
+        --glass-border: rgba(15, 23, 42, 0.1);
+        --glass-shadow: 0 12px 32px -8px rgba(15, 23, 42, 0.16);
+        --text-primary: #0f172a;
+        --text-secondary: #475569;
+        --text-muted: #64748b;
+        --surface-soft: rgba(15, 23, 42, 0.05);
+        --surface-hover: rgba(15, 23, 42, 0.09);
+        --accent: #2563eb;
+        --accent-soft: rgba(37, 99, 235, 0.13);
+        --accent-pink: #db2777;
+        --divider: rgba(15, 23, 42, 0.08);
+        --label-bg: rgba(15, 23, 42, 0.82);
+        --label-text: #ffffff;
+        --label-border: rgba(255, 255, 255, 0.25);
+        --radius-lg: 18px;
+        --radius-md: 12px;
+        --radius-sm: 8px;
+      }
+
+      body.night-ui {
+        --glass-bg: rgba(15, 23, 42, 0.82);
+        --glass-bg-strong: rgba(15, 23, 42, 0.92);
+        --glass-border: rgba(255, 255, 255, 0.14);
+        --glass-shadow: 0 14px 36px -8px rgba(2, 6, 23, 0.55);
+        --text-primary: #f8fafc;
+        --text-secondary: #cbd5e1;
+        --text-muted: #94a3b8;
+        --surface-soft: rgba(255, 255, 255, 0.08);
+        --surface-hover: rgba(255, 255, 255, 0.15);
+        --accent: #38bdf8;
+        --accent-soft: rgba(56, 189, 248, 0.18);
+        --accent-pink: #f472b6;
+        --divider: rgba(255, 255, 255, 0.1);
+        --label-bg: rgba(15, 23, 42, 0.9);
+        --label-text: #f8fafc;
+        --label-border: rgba(56, 189, 248, 0.4);
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        font-family: 'Prompt', -apple-system, BlinkMacSystemFont, sans-serif;
+        color: var(--text-primary);
+        background: #87ceeb;
+        user-select: none;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      /* 3D Viewport Layers */
+      #canvas-container {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 1;
+      }
+
+      #label-container {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 2;
+        pointer-events: none;
+      }
+
+      /* Glassmorphism Surface */
+      .glass {
+        background: var(--glass-bg);
+        border: 1px solid var(--glass-border);
+        box-shadow: var(--glass-shadow);
+        transition:
+          background 0.25s ease,
+          border-color 0.25s ease,
+          color 0.25s ease,
+          transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+          opacity 0.22s ease;
+      }
+
+      body.gpu-accelerated .glass {
+        backdrop-filter: blur(14px) saturate(135%);
+        -webkit-backdrop-filter: blur(14px) saturate(135%);
+      }
+
+      /* Loading Overlay */
+      #loading-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: linear-gradient(145deg, #e0f2fe 0%, #f8fafc 55%, #fce7f3 100%);
+        color: #0f172a;
+        transition: opacity 0.45s ease, visibility 0.45s ease;
+      }
+
+      #loading-screen.hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+
+      .loader-ring {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        border: 3.5px solid rgba(37, 99, 235, 0.18);
+        border-top-color: #2563eb;
+        animation: spin 0.85s linear infinite;
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      /* HUD Overlay Root */
+      .hud-layer {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        pointer-events: none;
+      }
+
+      .hud-interactive {
+        pointer-events: auto;
+      }
+
+      /* Top Bar */
+      .top-bar {
+        position: fixed;
+        top: 14px;
+        left: 16px;
+        right: 16px;
+        height: 60px;
+        border-radius: var(--radius-lg);
+        padding: 0 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        z-index: 20;
+      }
+
+      .brand-group {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+
+      .school-crest {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(135deg, #1d4ed8 0%, #3b82f6 55%, #ec4899 100%);
+        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+        flex-shrink: 0;
+      }
+
+      .brand-text {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+
+      .brand-title {
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 1.2;
+        letter-spacing: -0.01em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .brand-sub {
+        font-size: 11.5px;
+        font-weight: 400;
+        color: var(--text-muted);
+        white-space: nowrap;
+      }
+
+      .top-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .icon-btn {
+        height: 38px;
+        padding: 0 12px;
+        border-radius: 10px;
+        border: 1px solid transparent;
+        background: var(--surface-soft);
+        color: var(--text-primary);
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+      }
+
+      .icon-btn:hover {
+        background: var(--surface-hover);
+      }
+
+      .icon-btn:active {
+        transform: scale(0.97);
+      }
+
+      .icon-btn.active {
+        background: var(--accent);
+        color: #ffffff;
+        border-color: transparent;
+      }
+
+      .icon-btn svg {
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+      }
+
+      .icon-btn-square {
+        width: 38px;
+        padding: 0;
+      }
+
+      /* Side Panels (Collapsible) */
+      .side-panel-wrap {
+        position: fixed;
+        top: 86px;
+        z-index: 18;
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .left-wrap {
+        left: 16px;
+      }
+
+      .left-wrap.collapsed {
+        transform: translateX(calc(-286px - 8px));
+      }
+
+      .right-wrap {
+        right: 16px;
+        flex-direction: row-reverse;
+      }
+
+      .right-wrap.collapsed {
+        transform: translateX(calc(278px + 8px));
+      }
+
+      .panel-card {
+        border-radius: var(--radius-lg);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      .left-panel {
+        width: 286px;
+        max-height: calc(100vh - 178px);
+      }
+
+      .right-panel {
+        width: 278px;
+        max-height: calc(100vh - 270px);
+        overflow-y: auto;
+      }
+
+      .collapse-tab {
+        width: 36px;
+        height: 44px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        color: var(--text-primary);
+        flex-shrink: 0;
+      }
+
+      .collapse-tab:hover {
+        background: var(--glass-bg-strong);
+      }
+
+      .collapse-tab svg {
+        width: 18px;
+        height: 18px;
+        transition: transform 0.22s ease;
+      }
+
+      .left-wrap.collapsed .collapse-tab svg {
+        transform: rotate(180deg);
+      }
+
+      .right-wrap.collapsed .collapse-tab svg {
+        transform: rotate(180deg);
+      }
+
+      .panel-header {
+        padding: 14px 16px 10px;
+        border-bottom: 1px solid var(--divider);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .panel-title {
+        font-size: 14px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .panel-count {
+        font-size: 11.5px;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Search & Zone Tabs in Left Panel */
+      .search-box {
+        padding: 10px 14px 8px;
+      }
+
+      .search-input-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+
+      .search-input-wrap svg {
+        position: absolute;
+        left: 11px;
+        width: 15px;
+        height: 15px;
+        color: var(--text-muted);
+        pointer-events: none;
+      }
+
+      .search-input {
+        width: 100%;
+        height: 36px;
+        padding: 0 12px 0 34px;
+        border-radius: 10px;
+        border: 1px solid var(--divider);
+        background: var(--surface-soft);
+        color: var(--text-primary);
+        font-family: inherit;
+        font-size: 13px;
+        outline: none;
+        transition: border-color 0.16s ease, background 0.16s ease;
+      }
+
+      .search-input::placeholder {
+        color: var(--text-muted);
+      }
+
+      .search-input:focus {
+        border-color: var(--accent);
+        background: var(--glass-bg-strong);
+      }
+
+      .zone-tabs {
+        padding: 0 14px 10px;
+        display: flex;
+        gap: 4px;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+
+      .zone-tabs::-webkit-scrollbar {
+        display: none;
+      }
+
+      .zone-tab {
+        padding: 5px 10px;
+        border-radius: 8px;
+        border: none;
+        background: var(--surface-soft);
+        color: var(--text-secondary);
+        font-family: inherit;
+        font-size: 11.5px;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+      }
+
+      .zone-tab:hover {
+        background: var(--surface-hover);
+      }
+
+      .zone-tab.active {
+        background: var(--accent);
+        color: #ffffff;
+      }
+
+      .building-list {
+        overflow-y: auto;
+        padding: 4px 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .building-list::-webkit-scrollbar,
+      .right-panel::-webkit-scrollbar {
+        width: 5px;
+      }
+
+      .building-list::-webkit-scrollbar-thumb,
+      .right-panel::-webkit-scrollbar-thumb {
+        background: var(--divider);
+        border-radius: 99px;
+      }
+
+      .building-item {
+        width: 100%;
+        text-align: left;
+        padding: 9px 11px;
+        border-radius: 11px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--text-primary);
+        font-family: inherit;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease, transform 0.14s ease;
+      }
+
+      .building-item:hover {
+        background: var(--surface-soft);
+      }
+
+      .building-item.active {
+        background: var(--accent-soft);
+        border-color: var(--accent);
+      }
+
+      .b-swatch {
+        width: 10px;
+        height: 28px;
+        border-radius: 4px;
+        flex-shrink: 0;
+      }
+
+      .b-meta {
+        min-width: 0;
+        flex: 1;
+      }
+
+      .b-name {
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 1.25;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .b-sub {
+        font-size: 11px;
+        color: var(--text-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* Right Panel Controls */
+      .ctrl-section {
+        padding: 12px 15px;
+        border-bottom: 1px solid var(--divider);
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+      }
+
+      .ctrl-section:last-child {
+        border-bottom: none;
+      }
+
+      .ctrl-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .ctrl-label {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--text-secondary);
+      }
+
+      .ctrl-value {
+        font-size: 12.5px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: var(--text-primary);
+      }
+
+      .preset-grid-4 {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 5px;
+      }
+
+      .preset-grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 5px;
+      }
+
+      .preset-grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 6px;
+      }
+
+      .seg-btn {
+        height: 34px;
+        padding: 0 6px;
+        border-radius: 9px;
+        border: 1px solid var(--divider);
+        background: var(--surface-soft);
+        color: var(--text-primary);
+        font-family: inherit;
+        font-size: 11.5px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+      }
+
+      .seg-btn:hover {
+        background: var(--surface-hover);
+      }
+
+      .seg-btn.active {
+        background: var(--accent);
+        color: #ffffff;
+        border-color: transparent;
+      }
+
+      .slider-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      input[type='range'].styled-slider {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 6px;
+        border-radius: 99px;
+        background: var(--surface-hover);
+        outline: none;
+        cursor: pointer;
+      }
+
+      input[type='range'].styled-slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--accent);
+        border: 2px solid #ffffff;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+        cursor: pointer;
+      }
+
+      .mini-play-btn {
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+        border: 1px solid var(--divider);
+        background: var(--surface-soft);
+        color: var(--text-primary);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+
+      .mini-play-btn.active {
+        background: var(--accent);
+        color: #ffffff;
+        border-color: transparent;
+      }
+
+      /* Building Info Card */
+      .info-card {
+        position: fixed;
+        left: 50%;
+        bottom: 84px;
+        transform: translateX(-50%) translateY(16px);
+        width: min(440px, calc(100vw - 32px));
+        border-radius: var(--radius-lg);
+        padding: 16px 18px;
+        z-index: 22;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .info-card.visible {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+        pointer-events: auto;
+      }
+
+      .info-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 8px;
+      }
+
+      .info-kicker {
+        font-size: 11.5px;
+        color: var(--accent);
+        font-weight: 500;
+        margin-bottom: 2px;
+      }
+
+      .info-title {
+        font-size: 18px;
+        font-weight: 600;
+        line-height: 1.25;
+      }
+
+      .info-close {
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+        border: none;
+        background: var(--surface-soft);
+        color: var(--text-primary);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+
+      .info-close:hover {
+        background: var(--surface-hover);
+      }
+
+      .info-desc {
+        font-size: 13px;
+        line-height: 1.6;
+        color: var(--text-secondary);
+        margin-bottom: 10px;
+      }
+
+      .info-meta-line {
+        font-size: 12px;
+        color: var(--text-muted);
+        padding-top: 8px;
+        border-top: 1px solid var(--divider);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 14px;
+        margin-bottom: 12px;
+      }
+
+      .info-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .info-nav-group {
+        display: flex;
+        gap: 6px;
+      }
+
+      /* Bottom Camera Dock */
+      .bottom-dock {
+        position: fixed;
+        bottom: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        border-radius: var(--radius-lg);
+        padding: 6px 8px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        z-index: 19;
+        max-width: calc(100vw - 240px);
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+
+      .bottom-dock::-webkit-scrollbar {
+        display: none;
+      }
+
+      .dock-btn {
+        height: 36px;
+        padding: 0 13px;
+        border-radius: 11px;
+        border: none;
+        background: transparent;
+        color: var(--text-primary);
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+      }
+
+      .dock-btn:hover {
+        background: var(--surface-soft);
+      }
+
+      .dock-btn.active {
+        background: var(--accent);
+        color: #ffffff;
+      }
+
+      /* Interactive 2D Minimap */
+      .minimap-card {
+        position: fixed;
+        right: 16px;
+        bottom: 16px;
+        width: 196px;
+        border-radius: var(--radius-lg);
+        padding: 10px;
+        z-index: 19;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .minimap-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11.5px;
+        font-weight: 500;
+        color: var(--text-secondary);
+      }
+
+      .minimap-canvas-wrap {
+        position: relative;
+        width: 174px;
+        height: 146px;
+        border-radius: 10px;
+        overflow: hidden;
+        border: 1px solid var(--divider);
+        cursor: crosshair;
+      }
+
+      #minimap-canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      .compass-badge {
+        position: absolute;
+        top: 6px;
+        left: 6px;
+        font-size: 10px;
+        font-weight: 600;
+        color: #ffffff;
+        background: rgba(15, 23, 42, 0.7);
+        padding: 1px 6px;
+        border-radius: 5px;
+        pointer-events: none;
+      }
+
+      /* Floating 3D Labels (CSS2DRenderer) */
+      .campus-label {
+        pointer-events: auto;
+        cursor: pointer;
+        padding: 4px 10px;
+        border-radius: 9px;
+        background: var(--label-bg);
+        color: var(--label-text);
+        border: 1px solid var(--label-border);
+        font-family: 'Prompt', sans-serif;
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.3;
+        white-space: nowrap;
+        box-shadow: 0 6px 16px rgba(15, 23, 42, 0.25);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        transform-origin: center bottom;
+        transition:
+          transform 0.16s cubic-bezier(0.16, 1, 0.3, 1),
+          background 0.16s ease,
+          border-color 0.16s ease,
+          opacity 0.2s ease;
+      }
+
+      .campus-label::after {
+        content: '';
+        position: absolute;
+        left: 50%;
+        bottom: -5px;
+        width: 8px;
+        height: 8px;
+        background: inherit;
+        border-right: 1px solid var(--label-border);
+        border-bottom: 1px solid var(--label-border);
+        transform: translateX(-50%) rotate(45deg);
+      }
+
+      .campus-label:hover {
+        transform: scale(1.1) translateY(-2px);
+        background: #2563eb;
+        border-color: #93c5fd;
+        z-index: 50;
+      }
+
+      .campus-label.selected {
+        transform: scale(1.12) translateY(-3px);
+        background: #db2777;
+        border-color: #fbcfe8;
+        z-index: 60;
+      }
+
+      .campus-label .lbl-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 2px;
+        flex-shrink: 0;
+      }
+
+      .labels-hidden .campus-label {
+        opacity: 0 !important;
+        pointer-events: none !important;
+      }
+
+      /* Responsive Mobile / Tablet Adjustments */
+      @media (max-width: 960px) {
+        .icon-btn span.btn-text {
+          display: none;
+        }
+        .icon-btn {
+          width: 38px;
+          padding: 0;
+        }
+        .minimap-card {
+          display: none;
+        }
+        .bottom-dock {
+          max-width: calc(100vw - 24px);
+        }
+        .left-panel {
+          width: 248px;
+        }
+        .left-wrap.collapsed {
+          transform: translateX(calc(-248px - 8px));
+        }
+        .right-panel {
+          width: 248px;
+        }
+        .right-wrap.collapsed {
+          transform: translateX(calc(248px + 8px));
+        }
+      }
+
+      @media (max-width: 640px) {
+        .brand-sub {
+          display: none;
+        }
+        .brand-title {
+          font-size: 14px;
+        }
+        .top-bar {
+          height: 54px;
+          top: 10px;
+          left: 10px;
+          right: 10px;
+          padding: 0 10px;
+        }
+        .side-panel-wrap {
+          top: 72px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Loading Screen -->
+    <div id="loading-screen">
+      <div class="loader-ring"></div>
+      <div style="font-size: 17px; font-weight: 600">โรงเรียนหนองบัววิทยายน</div>
+      <div style="font-size: 12.5px; color: #475569">กำลังสร้างแบบจำลองแผนที่โรงเรียน 3 มิติ...</div>
+    </div>
+
+    <!-- 3D WebGL Canvas & Floating Label Overlay -->
+    <div id="canvas-container"></div>
+    <div id="label-container"></div>
+
+    <!-- Modern Glassmorphism UI Layer -->
+    <div class="hud-layer">
+      <!-- Top Bar -->
+      <header class="top-bar glass hud-interactive">
+        <div class="brand-group">
+          <div class="school-crest" aria-hidden="true">
+            <!-- Lotus School Emblem SVG -->
+            <svg viewBox="0 0 36 36" width="26" height="26" fill="none">
+              <circle cx="18" cy="18" r="15" stroke="rgba(255,255,255,0.6)" stroke-width="1.4" />
+              <path
+                d="M18 7.5C20.8 11.4 21.8 15.6 18 22.5C14.2 15.6 15.2 11.4 18 7.5Z"
+                fill="#ffffff"
+              />
+              <path
+                d="M18 22.5C13.6 20.4 10.6 17.1 10.2 12.2C14.2 13.5 16.5 16.8 18 22.5Z"
+                fill="#fbcfe8"
+              />
+              <path
+                d="M18 22.5C22.4 20.4 25.4 17.1 25.8 12.2C21.8 13.5 19.5 16.8 18 22.5Z"
+                fill="#fbcfe8"
+              />
+              <path
+                d="M10.5 23.8C13.3 25.4 22.7 25.4 25.5 23.8"
+                stroke="#fde047"
+                stroke-width="2"
+                stroke-linecap="round"
+              />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1 class="brand-title">โรงเรียนหนองบัววิทยายน</h1>
+            <span class="brand-sub">Interactive 3D Campus Map</span>
+          </div>
+        </div>
+
+        <div class="top-actions">
+          <button id="btn-reset" class="icon-btn" title="รีเซ็ตมุมกล้อง">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <path d="M3 3v5h5" />
+            </svg>
+            <span class="btn-text">รีเซ็ตมุมกล้อง</span>
+          </button>
+
+          <button id="btn-autorotate" class="icon-btn" title="หมุนอัตโนมัติ">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <path d="M21 3v6h-6" />
+            </svg>
+            <span class="btn-text">หมุนอัตโนมัติ</span>
+          </button>
+
+          <button id="btn-labels" class="icon-btn active" title="แสดง/ซ่อนป้ายชื่ออาคาร">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z" />
+              <circle cx="7" cy="7" r="1.5" />
+            </svg>
+            <span class="btn-text">ป้ายชื่อ</span>
+          </button>
+
+          <button id="btn-sound" class="icon-btn" title="เปิด/ปิดเสียงบรรยากาศธรรมชาติ">
+            <svg id="icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+              <line x1="23" y1="9" x2="17" y2="15" />
+              <line x1="17" y1="9" x2="23" y2="15" />
+            </svg>
+            <svg
+              id="icon-sound-on"
+              style="display: none"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+            </svg>
+            <span class="btn-text" id="sound-label">เสียง: ปิด</span>
+          </button>
+
+          <button id="btn-fullscreen" class="icon-btn icon-btn-square" title="เต็มหน้าจอ">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+              <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+              <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+              <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Collapsible Left Panel: Explore Campus -->
+      <aside id="left-wrap" class="side-panel-wrap left-wrap">
+        <div class="panel-card left-panel glass hud-interactive">
+          <div class="panel-header">
+            <div class="panel-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
+                <line x1="9" y1="3" x2="9" y2="18" />
+                <line x1="15" y1="6" x2="15" y2="21" />
+              </svg>
+              สำรวจพื้นที่
+            </div>
+            <span id="building-count" class="panel-count">15 จุด</span>
+          </div>
+
+          <div class="search-box">
+            <div class="search-input-wrap">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                id="search-input"
+                class="search-input"
+                type="text"
+                placeholder="ค้นหาอาคารหรือสถานที่..."
+                autocomplete="off"
+              />
+            </div>
+          </div>
+
+          <div class="zone-tabs" id="zone-tabs">
+            <button class="zone-tab active" data-zone="all">ทั้งหมด</button>
+            <button class="zone-tab" data-zone="front">หน้าโรงเรียน</button>
+            <button class="zone-tab" data-zone="center">โซนกลาง</button>
+            <button class="zone-tab" data-zone="left">โซนซ้าย</button>
+            <button class="zone-tab" data-zone="right">โซนขวา</button>
+          </div>
+
+          <div id="building-list" class="building-list"></div>
+        </div>
+
+        <button id="toggle-left" class="collapse-tab glass hud-interactive" title="พับ/เปิดแผงสำรวจพื้นที่">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+        </button>
+      </aside>
+
+      <!-- Collapsible Right Panel: Environment Controls -->
+      <aside id="right-wrap" class="side-panel-wrap right-wrap">
+        <div class="panel-card right-panel glass hud-interactive">
+          <div class="panel-header">
+            <div class="panel-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2" />
+                <path d="M12 20v2" />
+                <path d="m4.93 4.93 1.41 1.41" />
+                <path d="m17.66 17.66 1.41 1.41" />
+                <path d="M2 12h2" />
+                <path d="M20 12h2" />
+                <path d="m6.34 17.66-1.41 1.41" />
+                <path d="m19.07 4.93-1.41 1.41" />
+              </svg>
+              ควบคุมสภาพแวดล้อม
+            </div>
+            <span id="time-period-text" class="panel-count">กลางวัน</span>
+          </div>
+
+          <!-- Time Presets & 24h Slider -->
+          <div class="ctrl-section">
+            <div class="ctrl-row">
+              <span class="ctrl-label">ช่วงเวลา (24 ชม.)</span>
+              <span id="time-display" class="ctrl-value">10:30 น.</span>
+            </div>
+
+            <div class="preset-grid-4" id="time-presets">
+              <button class="seg-btn" data-hour="7.5">เช้า</button>
+              <button class="seg-btn active" data-hour="10.5">กลางวัน</button>
+              <button class="seg-btn" data-hour="17.6">เย็น</button>
+              <button class="seg-btn" data-hour="21.5">กลางคืน</button>
+            </div>
+
+            <div class="slider-wrap">
+              <input
+                id="time-slider"
+                class="styled-slider"
+                type="range"
+                min="0"
+                max="24"
+                step="0.05"
+                value="10.5"
+              />
+              <button id="btn-time-play" class="mini-play-btn" title="เล่น/หยุดการเคลื่อนที่ของเวลา">
+                <svg id="icon-play" width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                  <polygon points="6 4 20 12 6 20 6 4" />
+                </svg>
+                <svg
+                  id="icon-pause"
+                  style="display: none"
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
+                  <rect x="6" y="4" width="4" height="16" />
+                  <rect x="14" y="4" width="4" height="16" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Weather Controls -->
+          <div class="ctrl-section">
+            <div class="ctrl-row">
+              <span class="ctrl-label">สภาพอากาศ</span>
+              <span id="weather-display" class="ctrl-value">แดดออก</span>
+            </div>
+
+            <div class="preset-grid-3" id="weather-btns">
+              <button class="seg-btn active" data-weather="sunny">แดดออก</button>
+              <button class="seg-btn" data-weather="cloudy">เมฆมาก</button>
+              <button class="seg-btn" data-weather="rainy">ฝนตก</button>
+            </div>
+
+            <div class="ctrl-row" style="margin-top: 2px">
+              <span class="ctrl-label">ความหนาแน่นเมฆ</span>
+              <span id="cloud-display" class="ctrl-value">45%</span>
+            </div>
+            <input
+              id="cloud-slider"
+              class="styled-slider"
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              value="45"
+            />
+          </div>
+
+          <!-- Camera View Mode -->
+          <div class="ctrl-section">
+            <span class="ctrl-label">โหมดมุมมองกล้อง</span>
+            <div class="preset-grid-2" id="view-mode-btns">
+              <button class="seg-btn active" data-mode="free">มุมมองอิสระ</button>
+              <button class="seg-btn" data-mode="bird">มุมสูง (Bird's-eye)</button>
+            </div>
+          </div>
+        </div>
+
+        <button id="toggle-right" class="collapse-tab glass hud-interactive" title="พับ/เปิดแผงควบคุมสภาพแวดล้อม">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
+        </button>
+      </aside>
+
+      <!-- Building Info Detail Card -->
+      <section id="info-card" class="info-card glass hud-interactive" aria-live="polite">
+        <div class="info-head">
+          <div>
+            <div id="info-kicker" class="info-kicker">โซนกลาง</div>
+            <h2 id="info-title" class="info-title">โดมเอนกประสงค์</h2>
+          </div>
+          <button id="info-close" class="info-close" title="ปิดหน้าต่างข้อมูล">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <p id="info-desc" class="info-desc"></p>
+
+        <div id="info-meta" class="info-meta-line"></div>
+
+        <div class="info-actions">
+          <div class="info-nav-group">
+            <button id="info-prev" class="seg-btn" style="padding: 0 12px">← ก่อนหน้า</button>
+            <button id="info-next" class="seg-btn" style="padding: 0 12px">ถัดไป →</button>
+          </div>
+          <button id="info-overview" class="seg-btn active" style="padding: 0 14px">ดูภาพรวมโรงเรียน</button>
+        </div>
+      </section>
+
+      <!-- Bottom Quick Camera Dock -->
+      <nav class="bottom-dock glass hud-interactive" id="camera-dock" aria-label="มุมกล้องด่วน">
+        <button class="dock-btn active" data-preset="overview">ภาพรวม</button>
+        <button class="dock-btn" data-preset="front">หน้าโรงเรียน</button>
+        <button class="dock-btn" data-preset="center">โซนกลาง</button>
+        <button class="dock-btn" data-preset="left">โซนซ้าย (1-3)</button>
+        <button class="dock-btn" data-preset="right">โซนขวา (4-5/ยิม)</button>
+        <button class="dock-btn" data-preset="building6">อาคาร 6 สีชมพู</button>
+      </nav>
+
+      <!-- Interactive 2D Minimap -->
+      <div class="minimap-card glass hud-interactive">
+        <div class="minimap-head">
+          <span>แผนที่ย่อ 2 มิติ</span>
+          <span style="font-size: 10.5px; color: var(--text-muted)">คลิกเพื่อย้ายมุม</span>
+        </div>
+        <div class="minimap-canvas-wrap">
+          <canvas id="minimap-canvas" width="348" height="292"></canvas>
+          <span class="compass-badge">← เหนือ</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Three.js Application (ES Module CDN) -->
+    <script type="module">
+      import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+      import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js';
+      import {
+        CSS2DRenderer,
+        CSS2DObject,
+      } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/renderers/CSS2DRenderer.js';
+      import { RoomEnvironment } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/environments/RoomEnvironment.js';
+
+      /* =========================================================================
+       * 1. HARDWARE / SOFTWARE WEBGL DETECTION
+       * ========================================================================= */
+      const isSoftwareGl = (() => {
+        try {
+          const gl = document.createElement('canvas').getContext('webgl2');
+          if (!gl) return true;
+          const ext = gl.getExtension('WEBGL_debug_renderer_info');
+          const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+          const gpu = String(gl.getParameter(param));
+          gl.getExtension('WEBGL_lose_context')?.loseContext();
+          return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+        } catch {
+          return false;
+        }
+      })();
+
+      if (!isSoftwareGl) {
+        document.body.classList.add('gpu-accelerated');
+      }
+
+      /* =========================================================================
+       * 2. CAMPUS MASTER DATA — โรงเรียนหนองบัววิทยายน
+       *    Coordinate system:
+       *      +Z = West (ด้านหน้า / ถนนใหญ่ / ป้ายชื่อโรงเรียน / ประตูทางเข้า)
+       *      -Z = East (ด้านหลัง / อาคาร 6 สีชมพูหลังคาสีฟ้า)
+       *      -X = North (โซนซ้าย: อาคาร 1, อาคาร 2, อาคาร 3)
+       *      +X = South (โซนขวา: ห้องสมุด, เรือนพยาบาล, อาคาร 4, อาคาร 5, โรงยิม)
+       * ========================================================================= */
+      const ZONE_LABELS = {
+        front: 'ด้านหน้า (ทิศตะวันตก)',
+        center: 'โซนกลาง',
+        left: 'โซนซ้าย (ทิศเหนือ)',
+        right: 'โซนขวา (ทิศใต้)',
+      };
+
+      const LANDMARKS = [
+        {
+          id: 'gate-sign',
+          name: 'ประตูทางเข้า & ป้ายโรงเรียน',
+          shortName: 'ป้ายโรงเรียน',
+          zone: 'front',
+          color: '#e11d48',
+          pos: [0, 3.8, 39.5],
+          minimapRect: [-14, 38.5, 28, 3],
+          camPos: [-12, 16, 66],
+          camTarget: [-2, 2.2, 36],
+          floors: 'โซนด้านหน้าทิศตะวันตก',
+          facilities: 'ป้ายโรงเรียนหนองบัววิทยายน · ประตูทางเข้าหลัก · ถนนใหญ่',
+          desc: 'จุดต้อนรับด้านหน้าโรงเรียนฝั่งทิศตะวันตก โดดเด่นด้วยรั้วสีชมพู-ขาว ป้ายชื่อโรงเรียนสีน้ำเงินทองคู่ธงทิว พร้อมถนนสายหลักและทางเข้าสู่ลานโดม',
+        },
+        {
+          id: 'guardhouse',
+          name: 'ป้อมยามรักษาความปลอดภัย',
+          shortName: 'ป้อมยาม',
+          zone: 'front',
+          color: '#f97316',
+          pos: [-34.5, 3.6, 34],
+          minimapRect: [-37, 32, 5, 4.5],
+          camPos: [-45, 13, 52],
+          camTarget: [-33, 2, 34],
+          floors: '1 ชั้น',
+          facilities: 'จุดตรวจรับ-ส่งนักเรียน · ไม้กั้นทางเข้าหลัก',
+          desc: 'ป้อมยามประจำประตูทางเข้าหลักทางทิศตะวันตกเฉียงเหนือ ดูแลความปลอดภัยและอำนวยความสะดวกด้านการจราจรรับ-ส่งนักเรียน',
+        },
+        {
+          id: 'shrine',
+          name: 'ซุ้มพระพุทธรูปประจำโรงเรียน',
+          shortName: 'พระพุทธรูป',
+          zone: 'front',
+          color: '#eab308',
+          pos: [-17.5, 4.5, 33.5],
+          minimapRect: [-19.5, 31.5, 4, 4],
+          camPos: [-24, 11, 47],
+          camTarget: [-17.5, 2.2, 33.5],
+          floors: 'ศาลารูปทรงไทย',
+          facilities: 'พระพุทธรูปประจำโรงเรียน · สวนดอกไม้บูชา',
+          desc: 'ศาลาประดิษฐานพระพุทธรูปประจำโรงเรียนหนองบัววิทยายน เป็นศูนย์รวมจิตใจของคณะครู นักเรียน และผู้ปกครองที่เดินผ่านประตูหลัก',
+        },
+        {
+          id: 'dome',
+          name: 'โดมเอนกประสงค์',
+          shortName: 'โดม',
+          zone: 'center',
+          color: '#0284c7',
+          pos: [-1, 10.6, 19],
+          minimapRect: [-13, 10, 24, 18],
+          camPos: [-18, 22, 46],
+          camTarget: [-1, 3.5, 19],
+          floors: 'หลังคาโค้งโปร่งขนาดใหญ่',
+          facilities: 'สนามบาสเกตบอล · ลานเข้าแถว · กิจกรรมกีฬาในร่ม',
+          desc: 'อาคารโดมหลังคาโค้งสีขาวคาดสันหลังคาโปร่งแสงสีน้ำเงิน ครอบคลุมสนามกีฬาเอนกประสงค์ใจกลางโรงเรียน ใช้จัดกิจกรรมหน้าเสาธง กีฬา และงานสำคัญ',
+        },
+        {
+          id: 'flagpole',
+          name: 'ลานเสาธงชาติ',
+          shortName: 'เสาธงชาติ',
+          zone: 'center',
+          color: '#2563eb',
+          pos: [-1, 15.2, 3],
+          minimapRect: [-5.5, -1.5, 9, 9],
+          camPos: [16, 16, 20],
+          camTarget: [-1, 6.5, 3],
+          floors: 'ลานวงกลมประดับสวนดอกไม้',
+          facilities: 'เสาธงชาติไทย · ฐานสวนดอกไม้รอบวงกลม',
+          desc: 'เสาธงชาติใจกลางโรงเรียนตั้งอยู่ระหว่างโดมและอาคารอเนกประสงค์ รายล้อมด้วยสวนหย่อมไม้ดอกหลากสีสันและต้นปาล์มประดับ',
+        },
+        {
+          id: 'multipurpose',
+          name: 'อาคารอเนกประสงค์',
+          shortName: 'อาคารอเนกประสงค์',
+          zone: 'center',
+          color: '#475569',
+          pos: [-1, 9.2, -13],
+          minimapRect: [-13, -20.5, 24, 15],
+          camPos: [20, 20, 6],
+          camTarget: [-1, 3.5, -13],
+          floors: 'หอประชุมโถงสูง',
+          facilities: 'หอประชุมใหญ่ · เวทีแสดง · ห้องโถงจัดนิทรรศการ',
+          desc: 'อาคารหอประชุมและอาคารอเนกประสงค์หลังคาสีเทา-น้ำเงิน โถงทางเข้ากระจกโปร่งกว้าง รองรับการจัดประชุม สัมมนา และกิจกรรมระดับโรงเรียน',
+        },
+        {
+          id: 'building6',
+          name: 'อาคาร 6 (สีชมพูหลังคาสีฟ้า)',
+          shortName: 'อาคาร 6',
+          zone: 'center',
+          color: '#ec4899',
+          pos: [-1, 12.2, -34],
+          minimapRect: [-19, -38.2, 36, 8.4],
+          camPos: [-16, 22, -8],
+          camTarget: [-1, 4.5, -34],
+          floors: '3 ชั้น · อาคารเรียนหลักโซนหลัง',
+          facilities: 'ห้องเรียนวิทยาศาสตร์ · ห้องคอมพิวเตอร์ · ห้องโสตทัศนศึกษา',
+          desc: 'อาคารเรียนขนาดใหญ่ 3 ชั้นที่เป็นเอกลักษณ์ของโรงเรียน ตัวอาคารทาสีชมพูพาสเทลสดใสตัดกับหลังคาสีฟ้าและระเบียงสีขาวสะอาดตา ตั้งตระหง่านฝั่งทิศตะวันออก',
+        },
+        {
+          id: 'building1',
+          name: 'อาคาร 1',
+          shortName: 'อาคาร 1',
+          zone: 'left',
+          color: '#dc2626',
+          pos: [-36, 8.6, 21],
+          minimapRect: [-40, 13, 8, 16],
+          camPos: [-14, 17, 36],
+          camTarget: [-36, 3.5, 21],
+          floors: '2 ชั้น · หลังคาปั้นหยาสีแดง',
+          facilities: 'ห้องอำนวยการ · ห้องธุรการ · ห้องเรียนสายสามัญ',
+          desc: 'อาคารเรียน 2 ชั้นหลังแรกของโซนซ้าย ใกล้ประตูทางเข้าและป้อมยาม มีระเบียงทางเดินกว้างและร่มรื่นด้วยแนวต้นไม้หน้าอาคาร',
+        },
+        {
+          id: 'building2',
+          name: 'อาคาร 2',
+          shortName: 'อาคาร 2',
+          zone: 'left',
+          color: '#dc2626',
+          pos: [-36, 8.6, 0],
+          minimapRect: [-40, -8, 8, 16],
+          camPos: [-12, 17, 14],
+          camTarget: [-36, 3.5, 0],
+          floors: '2 ชั้น · หลังคาปั้นหยาสีแดง',
+          facilities: 'ห้องเรียนกลุ่มสาระภาษาไทย-สังคม · ห้องพักครู',
+          desc: 'อาคารเรียน 2 ชั้นตั้งอยู่กึ่งกลางแนวโซนซ้าย ขนาบข้างด้วยอาคารห้องน้ำและสวนหย่อม เชื่อมต่อถนนภายในสู่ลานเสาธงชาติอย่างสะดวก',
+        },
+        {
+          id: 'building3',
+          name: 'อาคาร 3',
+          shortName: 'อาคาร 3',
+          zone: 'left',
+          color: '#dc2626',
+          pos: [-36, 8.6, -21],
+          minimapRect: [-40, -29, 8, 16],
+          camPos: [-12, 17, -6],
+          camTarget: [-36, 3.5, -21],
+          floors: '2 ชั้น · หลังคาปั้นหยาสีแดง',
+          facilities: 'ห้องเรียนคณิตศาสตร์ · ห้องปฏิบัติการภาษา',
+          desc: 'อาคารเรียน 2 ชั้นทางทิศตะวันออกเฉียงเหนือ บรรยากาศเงียบสงบเหมาะแก่การเรียนรู้ เชื่อมต่อกับอาคาร 6 และห้องน้ำโซนหลัง',
+        },
+        {
+          id: 'library',
+          name: 'อาคารห้องสมุด',
+          shortName: 'ห้องสมุด',
+          zone: 'right',
+          color: '#ea580c',
+          pos: [34, 8.2, 30],
+          minimapRect: [28.5, 24.5, 11, 11],
+          camPos: [14, 16, 48],
+          camTarget: [34, 3.2, 30],
+          floors: '2 ชั้น · ศูนย์วิทยบริการ',
+          facilities: 'คลังหนังสือ · มุมอ่านหนังสือกระจกโปร่ง · มุมสืบค้นดิจิทัล',
+          desc: 'อาคารห้องสมุดขนาดกะทัดรัดอบอุ่นบริเวณมุมหน้าฝั่งขวา เปิดรับแสงธรรมชาติผ่านหน้าต่างบานใหญ่ พร้อมม้านั่งอ่านหนังสือในสวนด้านหน้า',
+        },
+        {
+          id: 'infirmary',
+          name: 'เรือนพยาบาล',
+          shortName: 'เรือนพยาบาล',
+          zone: 'right',
+          color: '#ef4444',
+          pos: [35, 5.4, 18.75],
+          minimapRect: [30.5, 16, 9, 5.5],
+          camPos: [16, 13, 30],
+          camTarget: [35, 2.2, 18.75],
+          floors: '1 ชั้น · สัญลักษณ์กากบาทแดง',
+          facilities: 'ห้องปฐมพยาบาลเบื้องต้น · เตียงพักฟื้นนักเรียน',
+          desc: 'เรือนพยาบาลสีขาวสะอาดตาติดกับอาคารห้องสมุดและประตูรองฝั่งทิศใต้ สังเกตง่ายด้วยป้ายกากบาทสีแดง พร้อมดูแลสุขภาพนักเรียนตลอดวัน',
+        },
+        {
+          id: 'building4',
+          name: 'อาคาร 4',
+          shortName: 'อาคาร 4',
+          zone: 'right',
+          color: '#dc2626',
+          pos: [34, 8.6, 0],
+          minimapRect: [30, -7, 8, 14],
+          camPos: [10, 17, 15],
+          camTarget: [34, 3.5, 0],
+          floors: '2 ชั้น · หลังคาปั้นหยาสีแดง',
+          facilities: 'ห้องเรียนมัธยม · ห้องศิลปะและดนตรี',
+          desc: 'อาคารเรียน 2 ชั้นในโซนขวาฝั่งทิศใต้ หันหน้าเข้าสู่ลานเสาธงและอาคารอเนกประสงค์ ล้อมรอบด้วยสวนไม้ประดับร่มรื่น',
+        },
+        {
+          id: 'building5',
+          name: 'อาคาร 5',
+          shortName: 'อาคาร 5',
+          zone: 'right',
+          color: '#dc2626',
+          pos: [34, 8.6, -17],
+          minimapRect: [30, -24, 8, 14],
+          camPos: [10, 17, -2],
+          camTarget: [34, 3.5, -17],
+          floors: '2 ชั้น · หลังคาปั้นหยาสีแดง',
+          facilities: 'ห้องเรียนมัธยม · ห้องกิจกรรมพัฒนาผู้เรียน',
+          desc: 'อาคารเรียน 2 ชั้นต่อเนื่องจากอาคาร 4 ตั้งอยู่ใกล้โรงยิมและอาคาร 6 มีระเบียงทางเดินกว้างและทางลาดเชื่อมต่อถนนภายใน',
+        },
+        {
+          id: 'gym',
+          name: 'โรงยิมเนเซียม',
+          shortName: 'โรงยิม',
+          zone: 'right',
+          color: '#1d4ed8',
+          pos: [33, 9.2, -33],
+          minimapRect: [25, -38.5, 16, 11],
+          camPos: [12, 19, -12],
+          camTarget: [33, 3.5, -33],
+          floors: 'อาคารกีฬาในร่มหลังคาโค้ง',
+          facilities: 'สนามวอลเลย์บอล · สนามแบดมินตัน · อัฒจันทร์เชียร์',
+          desc: 'โรงยิมหลังคาโค้งสีน้ำเงิน-เงินบริเวณมุมหลังฝั่งขวา ตกแต่งด้วยแนวต้นปาล์มด้านหน้า ใช้จัดการเรียนการสอนพลศึกษาและการแข่งขันกีฬาในร่ม',
+        },
+      ];
+
+      const CAMERA_PRESETS = {
+        overview: { pos: [-8, 56, 78], target: [0, 0, -2] },
+        front: { pos: [-6, 22, 72], target: [-2, 2, 32] },
+        center: { pos: [26, 28, 36], target: [-1, 3, 2] },
+        left: { pos: [6, 30, 32], target: [-36, 2, 0] },
+        right: { pos: [-6, 30, 32], target: [34, 2, -2] },
+        building6: { pos: [-16, 24, -4], target: [-1, 4, -34] },
+        bird: { pos: [0, 118, 12], target: [0, 0, -1] },
+      };
+
+      /* =========================================================================
+       * 3. WEB AUDIO API PROCEDURAL SOUNDSCAPE (NO EXTERNAL AUDIO FILES)
+       * ========================================================================= */
+      class CampusAudioEngine {
+        constructor() {
+          this.ctx = null;
+          this.enabled = false;
+          this.masterGain = null;
+          this.windGain = null;
+          this.rainGain = null;
+          this.birdTimer = 0;
+          this.cricketTimer = 0;
+          this.isNight = false;
+          this.isRaining = false;
+        }
+
+        init() {
+          if (this.ctx) return;
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          this.ctx = new AudioCtx();
+
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.value = 0.0001;
+          this.masterGain.connect(this.ctx.destination);
+
+          // Procedural pink-ish noise buffer for breeze and rainfall
+          const bufferSize = this.ctx.sampleRate * 3;
+          const noiseBuf = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+          const data = noiseBuf.getChannelData(0);
+          let b0 = 0,
+            b1 = 0,
+            b2 = 0;
+          for (let i = 0; i < bufferSize; i++) {
+            const white = Math.random() * 2 - 1;
+            b0 = 0.997 * b0 + white * 0.029;
+            b1 = 0.985 * b1 + white * 0.032;
+            b2 = 0.95 * b2 + white * 0.048;
+            data[i] = (b0 + b1 + b2 + white * 0.02) * 1.6;
+          }
+
+          // Gentle wind channel
+          const windSrc = this.ctx.createBufferSource();
+          windSrc.buffer = noiseBuf;
+          windSrc.loop = true;
+          const windFilter = this.ctx.createBiquadFilter();
+          windFilter.type = 'lowpass';
+          windFilter.frequency.value = 340;
+          this.windGain = this.ctx.createGain();
+          this.windGain.gain.value = 0.07;
+          windSrc.connect(windFilter).connect(this.windGain).connect(this.masterGain);
+          windSrc.start();
+
+          // Rain channel
+          const rainSrc = this.ctx.createBufferSource();
+          rainSrc.buffer = noiseBuf;
+          rainSrc.loop = true;
+          const rainFilter = this.ctx.createBiquadFilter();
+          rainFilter.type = 'bandpass';
+          rainFilter.frequency.value = 1600;
+          rainFilter.Q.value = 0.6;
+          this.rainGain = this.ctx.createGain();
+          this.rainGain.gain.value = 0.0001;
+          rainSrc.connect(rainFilter).connect(this.rainGain).connect(this.masterGain);
+          rainSrc.start();
+        }
+
+        toggle() {
+          this.init();
+          if (!this.ctx) return false;
+          if (this.ctx.state === 'suspended') this.ctx.resume();
+          this.enabled = !this.enabled;
+          const now = this.ctx.currentTime;
+          this.masterGain.gain.cancelScheduledValues(now);
+          this.masterGain.gain.setTargetAtTime(this.enabled ? 0.55 : 0.0001, now, 0.25);
+          if (this.enabled) this.playClick(640);
+          return this.enabled;
+        }
+
+        playClick(freq = 540) {
+          if (!this.enabled || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.exponentialRampToValueAtTime(freq * 1.28, now + 0.075);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+          osc.connect(gain).connect(this.masterGain);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        }
+
+        playBirdChirp() {
+          if (!this.enabled || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const notes = 2 + Math.floor(Math.random() * 2);
+          const baseFreq = 2100 + Math.random() * 900;
+          for (let i = 0; i < notes; i++) {
+            const t = now + i * 0.13;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(baseFreq, t);
+            osc.frequency.exponentialRampToValueAtTime(baseFreq * (1.2 + Math.random() * 0.25), t + 0.05);
+            osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.92, t + 0.1);
+            gain.gain.setValueAtTime(0.0001, t);
+            gain.gain.linearRampToValueAtTime(0.032, t + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+            osc.connect(gain).connect(this.masterGain);
+            osc.start(t);
+            osc.stop(t + 0.12);
+          }
+        }
+
+        playCricketChirp() {
+          if (!this.enabled || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const baseFreq = 4150 + Math.random() * 320;
+          for (let i = 0; i < 4; i++) {
+            const t = now + i * 0.055;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(baseFreq, t);
+            gain.gain.setValueAtTime(0.0001, t);
+            gain.gain.linearRampToValueAtTime(0.018, t + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.042);
+            osc.connect(gain).connect(this.masterGain);
+            osc.start(t);
+            osc.stop(t + 0.048);
+          }
+        }
+
+        update(dt, isNight, isRaining) {
+          this.isNight = isNight;
+          this.isRaining = isRaining;
+          if (!this.enabled || !this.ctx) return;
+
+          const now = this.ctx.currentTime;
+          this.rainGain.gain.setTargetAtTime(isRaining ? 0.16 : 0.0001, now, 0.35);
+          this.windGain.gain.setTargetAtTime(isRaining ? 0.11 : 0.06, now, 0.35);
+
+          if (!isNight && !isRaining) {
+            this.birdTimer -= dt;
+            if (this.birdTimer <= 0) {
+              this.playBirdChirp();
+              this.birdTimer = 2.6 + Math.random() * 4.2;
+            }
+          } else if (isNight) {
+            this.cricketTimer -= dt;
+            if (this.cricketTimer <= 0) {
+              this.playCricketChirp();
+              this.cricketTimer = 1.6 + Math.random() * 2.8;
+            }
+          }
+        }
+      }
+
+      const audioEngine = new CampusAudioEngine();
+
+      /* =========================================================================
+       * 4. THREE.JS RENDERER, SCENE, CAMERA & ENVIRONMENT SETUP
+       * ========================================================================= */
+      const canvasContainer = document.getElementById('canvas-container');
+      const labelContainer = document.getElementById('label-container');
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x8ecdf7);
+      scene.fog = new THREE.FogExp2(0x8ecdf7, 0.0032);
+
+      const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.5, 650);
+      camera.position.set(...CAMERA_PRESETS.overview.pos);
+
+      const renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+      });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      renderer.shadowMap.enabled = !isSoftwareGl;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      canvasContainer.appendChild(renderer.domElement);
+
+      const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+      // Studio PBR Environment Reflections (RoomEnvironment)
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environmentIntensity = 0.45;
+      pmremGenerator.dispose();
+
+      // CSS2D Label Renderer
+      const labelRenderer = new CSS2DRenderer();
+      labelRenderer.setSize(window.innerWidth, window.innerHeight);
+      labelRenderer.domElement.style.position = 'absolute';
+      labelRenderer.domElement.style.top = '0';
+      labelRenderer.domElement.style.left = '0';
+      labelRenderer.domElement.style.pointerEvents = 'none';
+      labelContainer.appendChild(labelRenderer.domElement);
+
+      // OrbitControls with smooth damping and underground lock
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = !isSoftwareGl;
+      controls.dampingFactor = 0.065;
+      controls.rotateSpeed = 0.8;
+      controls.zoomSpeed = 0.95;
+      controls.panSpeed = 0.85;
+      controls.minDistance = 14;
+      controls.maxDistance = 158;
+      controls.maxPolarAngle = Math.PI / 2 - 0.06; // Prevents clipping under terrain
+      controls.minPolarAngle = 0.08;
+      controls.target.set(...CAMERA_PRESETS.overview.target);
+      controls.autoRotate = false;
+      controls.autoRotateSpeed = 0.65;
+
+      // WebGL context loss guard
+      renderer.domElement.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+      });
+
+      /* =========================================================================
+       * 5. PROCEDURAL CANVAS TEXTURES (ZERO EXTERNAL ASSETS)
+       * ========================================================================= */
+      function makeCanvasTexture(width, height, drawFn, repeat = [1, 1]) {
+        const c = document.createElement('canvas');
+        c.width = width;
+        c.height = height;
+        const ctx = c.getContext('2d');
+        drawFn(ctx, width, height);
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = maxAniso;
+        if (repeat[0] !== 1 || repeat[1] !== 1) {
+          tex.wrapS = THREE.RepeatWrapping;
+          tex.wrapT = THREE.RepeatWrapping;
+          tex.repeat.set(repeat[0], repeat[1]);
+        }
+        return tex;
+      }
+
+      // 1. Main School Entrance Sign Texture
+      const schoolSignTex = makeCanvasTexture(1024, 256, (ctx, w, h) => {
+        const grad = ctx.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0, '#1e3a8a');
+        grad.addColorStop(0.5, '#1d4ed8');
+        grad.addColorStop(1, '#1e3a8a');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 10;
+        ctx.strokeRect(14, 14, w - 28, h - 28);
+
+        // Mini lotus emblem left
+        ctx.save();
+        ctx.translate(105, h / 2);
+        ctx.fillStyle = '#fdf2f8';
+        ctx.beginPath();
+        ctx.arc(0, 0, 56, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+
+        ctx.fillStyle = '#ec4899';
+        ctx.beginPath();
+        ctx.ellipse(0, -4, 14, 30, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f472b6';
+        ctx.beginPath();
+        ctx.ellipse(-18, 4, 12, 24, -0.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(18, 4, 12, 24, 0.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Thai School Name
+        ctx.fillStyle = '#fef08a';
+        ctx.font = '700 66px "Prompt", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('โรงเรียนหนองบัววิทยายน', w / 2 + 44, h / 2 - 14);
+
+        ctx.fillStyle = '#e0f2fe';
+        ctx.font = '500 24px "Prompt", sans-serif';
+        ctx.fillText('NONG BUA WITTAYAYON SCHOOL', w / 2 + 44, h / 2 + 48);
+      });
+
+      // 2. Dome Basketball / Multi-Sport Court Texture
+      const courtTex = makeCanvasTexture(1024, 768, (ctx, w, h) => {
+        ctx.fillStyle = '#d97757';
+        ctx.fillRect(0, 0, w, h);
+
+        const padX = 76;
+        const padY = 64;
+        ctx.fillStyle = '#1e6b8c';
+        ctx.fillRect(padX, padY, w - padX * 2, h - padY * 2);
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 7;
+        ctx.strokeRect(padX, padY, w - padX * 2, h - padY * 2);
+
+        // Center line & circle
+        ctx.beginPath();
+        ctx.moveTo(w / 2, padY);
+        ctx.lineTo(w / 2, h - padY);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(w / 2, h / 2, 82, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#e05a3b';
+        ctx.beginPath();
+        ctx.arc(w / 2, h / 2, 28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Keys & 3-point arcs left & right
+        const keyW = 165;
+        const keyH = 190;
+        ctx.fillStyle = '#c2410c';
+        ctx.fillRect(padX, h / 2 - keyH / 2, keyW, keyH);
+        ctx.strokeRect(padX, h / 2 - keyH / 2, keyW, keyH);
+        ctx.fillRect(w - padX - keyW, h / 2 - keyH / 2, keyW, keyH);
+        ctx.strokeRect(w - padX - keyW, h / 2 - keyH / 2, keyW, keyH);
+
+        ctx.beginPath();
+        ctx.arc(padX + keyW, h / 2, 62, -Math.PI / 2, Math.PI / 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(w - padX - keyW, h / 2, 62, Math.PI / 2, (Math.PI * 3) / 2);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(padX + 20, h / 2, 235, -Math.PI / 2.2, Math.PI / 2.2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(w - padX - 20, h / 2, 235, Math.PI - Math.PI / 2.2, Math.PI + Math.PI / 2.2);
+        ctx.stroke();
+      });
+
+      // 3. Thai National Flag Texture (1:1:2:1:1 ratio)
+      const thaiFlagTex = makeCanvasTexture(512, 342, (ctx, w, h) => {
+        const u = h / 6;
+        ctx.fillStyle = '#d91c2b';
+        ctx.fillRect(0, 0, w, u);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(0, u, w, u);
+        ctx.fillStyle = '#1e3a8a';
+        ctx.fillRect(0, u * 2, w, u * 2);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(0, u * 4, w, u);
+        ctx.fillStyle = '#d91c2b';
+        ctx.fillRect(0, u * 5, w, u);
+      });
+
+      // 4. Red Cross Infirmary Sign Texture
+      const redCrossTex = makeCanvasTexture(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 10;
+        ctx.strokeRect(8, 8, w - 16, h - 16);
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(98, 42, 60, 172);
+        ctx.fillRect(42, 98, 172, 60);
+      });
+
+      // 5. Road Texture with dashed centerline
+      const roadTex = makeCanvasTexture(
+        256,
+        256,
+        (ctx, w, h) => {
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(0, 0, w, h);
+          // Subtle grain
+          ctx.fillStyle = 'rgba(255,255,255,0.03)';
+          for (let i = 0; i < 600; i++) {
+            ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+          }
+          // Side white lines
+          ctx.fillStyle = 'rgba(248,250,252,0.72)';
+          ctx.fillRect(0, 12, w, 6);
+          ctx.fillRect(0, h - 18, w, 6);
+          // Center dashed line
+          ctx.fillStyle = 'rgba(254,240,138,0.88)';
+          ctx.fillRect(24, h / 2 - 4, 84, 8);
+          ctx.fillRect(154, h / 2 - 4, 84, 8);
+        },
+        [20, 1]
+      );
+
+      // 6. Soft Radial Glow Texture for Night Streetlamps
+      const glowTex = makeCanvasTexture(128, 128, (ctx, w, h) => {
+        const g = ctx.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2);
+        g.addColorStop(0, 'rgba(255, 232, 160, 0.95)');
+        g.addColorStop(0.45, 'rgba(255, 200, 95, 0.35)');
+        g.addColorStop(1, 'rgba(255, 180, 70, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+      });
+
+      /* =========================================================================
+       * 6. SHARED MATERIALS & DYNAMIC NIGHT-GLOW REGISTRIES
+       * ========================================================================= */
+      const nightWindowMats = [];
+      const lampBulbMats = [];
+      const lampGlowPools = [];
+      const carHeadlightMats = [];
+      const clickTargets = []; // Proxy/building meshes for raycasting
+      const landmarkMeshes = new Map();
+      const labelElements = new Map();
+
+      function createWindowMaterial(tint = 0x5b8fb9) {
+        const mat = new THREE.MeshStandardMaterial({
+          color: tint,
+          roughness: 0.16,
+          metalness: 0.45,
+          emissive: new THREE.Color(0xffcf6b),
+          emissiveIntensity: 0,
+        });
+        nightWindowMats.push(mat);
+        return mat;
+      }
+
+      const MATS = {
+        grassMain: new THREE.MeshStandardMaterial({ color: 0x76b852, roughness: 0.92, metalness: 0 }),
+        grassCampus: new THREE.MeshStandardMaterial({ color: 0x80c55b, roughness: 0.88, metalness: 0 }),
+        grassDark: new THREE.MeshStandardMaterial({ color: 0x62a142, roughness: 0.92, metalness: 0 }),
+        asphalt: new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.85, metalness: 0.04 }),
+        sidewalk: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.8, metalness: 0.02 }),
+        plinth: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.78, metalness: 0.04 }),
+        wallCream: new THREE.MeshStandardMaterial({ color: 0xfbf4e4, roughness: 0.76, metalness: 0.02 }),
+        wallWhite: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.72, metalness: 0.02 }),
+        wallPink: new THREE.MeshStandardMaterial({ color: 0xf4a6c0, roughness: 0.74, metalness: 0.02 }),
+        wallPinkTrim: new THREE.MeshStandardMaterial({ color: 0xfbcfe8, roughness: 0.7, metalness: 0.03 }),
+        roofRed: new THREE.MeshStandardMaterial({ color: 0xd9533f, roughness: 0.58, metalness: 0.08 }),
+        roofRedDark: new THREE.MeshStandardMaterial({ color: 0xb93c2b, roughness: 0.62, metalness: 0.08 }),
+        roofSkyBlue: new THREE.MeshStandardMaterial({ color: 0x2b8ae2, roughness: 0.46, metalness: 0.14 }),
+        roofBlueRidge: new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.34, metalness: 0.25 }),
+        roofSilver: new THREE.MeshStandardMaterial({ color: 0xe6eef6, roughness: 0.32, metalness: 0.42 }),
+        roofSlate: new THREE.MeshStandardMaterial({ color: 0x8ea3b8, roughness: 0.44, metalness: 0.28 }),
+        steel: new THREE.MeshStandardMaterial({ color: 0xdbe4ee, roughness: 0.3, metalness: 0.7 }),
+        darkSteel: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.65 }),
+        wood: new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.85, metalness: 0 }),
+        gold: new THREE.MeshStandardMaterial({ color: 0xf5b727, roughness: 0.26, metalness: 0.82 }),
+        fencePink: new THREE.MeshStandardMaterial({ color: 0xf28db2, roughness: 0.65, metalness: 0.05 }),
+        windowClassroom: createWindowMaterial(0x4b7ea8),
+        windowBlue: createWindowMaterial(0x386a9c),
+        windowWarm: createWindowMaterial(0x5280a6),
+      };
+
+      const lampBulbMat = new THREE.MeshStandardMaterial({
+        color: 0xfff7dc,
+        roughness: 0.25,
+        metalness: 0.1,
+        emissive: new THREE.Color(0xffd275),
+        emissiveIntensity: 0,
+      });
+      lampBulbMats.push(lampBulbMat);
+
+      const carHeadlightMat = new THREE.MeshStandardMaterial({
+        color: 0xfffce0,
+        roughness: 0.2,
+        emissive: new THREE.Color(0xfff1a8),
+        emissiveIntensity: 0.15,
+      });
+      carHeadlightMats.push(carHeadlightMat);
+
+      /* =========================================================================
+       * 7. LIGHTING RIG & CELESTIAL SKY (DYNAMIC DAY / NIGHT)
+       * ========================================================================= */
+      const hemiLight = new THREE.HemisphereLight(0xd9f0ff, 0x6b8f55, 0.75);
+      hemiLight.position.set(0, 80, 0);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xfff5e0, 2.0);
+      sunLight.position.set(55, 78, 42);
+      sunLight.castShadow = !isSoftwareGl;
+      sunLight.shadow.mapSize.set(2048, 2048);
+      sunLight.shadow.camera.near = 10;
+      sunLight.shadow.camera.far = 260;
+      const sd = 76;
+      sunLight.shadow.camera.left = -sd;
+      sunLight.shadow.camera.right = sd;
+      sunLight.shadow.camera.top = sd;
+      sunLight.shadow.camera.bottom = -sd;
+      sunLight.shadow.bias = -0.0005;
+      sunLight.shadow.normalBias = 0.03;
+      scene.add(sunLight);
+
+      // Subtle cool rim/fill directional light (no shadows)
+      const fillLight = new THREE.DirectionalLight(0xa5d8ff, 0.42);
+      fillLight.position.set(-60, 42, -55);
+      scene.add(fillLight);
+
+      // Nighttime focal point lights (Dome, Flagpole, Entrance) — active only at dusk/night
+      const nightLights = [
+        new THREE.PointLight(0xffcf77, 0, 38, 1.5),
+        new THREE.PointLight(0xffe0a3, 0, 32, 1.5),
+        new THREE.PointLight(0xffd27a, 0, 36, 1.5),
+      ];
+      nightLights[0].position.set(-1, 8.5, 19); // Dome interior
+      nightLights[1].position.set(-1, 6, 3); // Flagpole plaza
+      nightLights[2].position.set(-1, 5, 37); // Front sign
+      nightLights.forEach((l) => scene.add(l));
+
+      // Visible Sun & Moon Orbs
+      const sunOrb = new THREE.Mesh(
+        new THREE.SphereGeometry(5.5, 20, 16),
+        new THREE.MeshBasicMaterial({ color: 0xfff5b8, fog: false })
+      );
+      scene.add(sunOrb);
+
+      const moonOrb = new THREE.Mesh(
+        new THREE.SphereGeometry(4.2, 18, 14),
+        new THREE.MeshBasicMaterial({ color: 0xe2eeff, fog: false })
+      );
+      scene.add(moonOrb);
+
+      // Starfield Dome (visible at dusk & night)
+      const starCount = 580;
+      const starPositions = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(0.12 + Math.random() * 0.88);
+        const r = 240 + Math.random() * 45;
+        starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+        starPositions[i * 3 + 1] = r * Math.cos(phi);
+        starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+      }
+      const starGeo = new THREE.BufferGeometry();
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+      const starMat = new THREE.PointsMaterial({
+        color: 0xffffff,
+        size: 1.55,
+        transparent: true,
+        opacity: 0,
+        fog: false,
+        depthWrite: false,
+      });
+      const starField = new THREE.Points(starGeo, starMat);
+      scene.add(starField);
+
+      /* =========================================================================
+       * 8. TERRAIN, CAMPUS PAD, INTERNAL ROADS & PERIMETER FENCE
+       * ========================================================================= */
+      const worldGroup = new THREE.Group();
+      scene.add(worldGroup);
+
+      // Expansive meadow ground (no void edges)
+      const meadow = new THREE.Mesh(new THREE.PlaneGeometry(620, 620), MATS.grassMain);
+      meadow.rotation.x = -Math.PI / 2;
+      meadow.position.y = -0.18;
+      meadow.receiveShadow = true;
+      worldGroup.add(meadow);
+
+      // Distant gentle low-poly perimeter hills for horizon depth
+      const hillMat = new THREE.MeshStandardMaterial({ color: 0x69aa4b, roughness: 0.94, flatShading: true });
+      const hillCoords = [
+        [-145, -135, 58, 16],
+        [-45, -160, 72, 20],
+        [75, -150, 64, 18],
+        [155, -110, 52, 15],
+        [-155, 25, 50, 14],
+        [165, 35, 54, 15],
+        [-125, 145, 62, 15],
+        [110, 155, 65, 16],
+      ];
+      hillCoords.forEach(([x, z, r, h]) => {
+        const hill = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), hillMat);
+        hill.position.set(x, h * 0.42 - 0.3, z);
+        hill.rotation.y = x * 0.05;
+        worldGroup.add(hill);
+      });
+
+      // Campus Lawn Base Pad (92 x 80: X -46..46, Z -40..40)
+      const campusBase = new THREE.Mesh(new THREE.BoxGeometry(92, 0.36, 80), MATS.grassCampus);
+      campusBase.position.set(0, 0, 0);
+      campusBase.receiveShadow = true;
+      worldGroup.add(campusBase);
+
+      // Helper for adding road / pavement strips cleanly above ground without z-fighting
+      function addPavement(x, z, w, d, y = 0.2, mat = MATS.asphalt) {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, d), mat);
+        mesh.position.set(x, y, z);
+        mesh.receiveShadow = true;
+        worldGroup.add(mesh);
+        return mesh;
+      }
+
+      // Main Front Road (West, Z = +47)
+      const mainRoadMat = new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.82, metalness: 0.05 });
+      const mainRoad = new THREE.Mesh(new THREE.PlaneGeometry(340, 10.5), mainRoadMat);
+      mainRoad.rotation.x = -Math.PI / 2;
+      mainRoad.position.set(0, 0.04, 47);
+      mainRoad.receiveShadow = true;
+      worldGroup.add(mainRoad);
+
+      // Front Sidewalks along Main Road
+      addPavement(0, 41.1, 140, 1.7, 0.14, MATS.sidewalk);
+      addPavement(0, 53.0, 180, 1.6, 0.08, MATS.sidewalk);
+
+      // Crosswalk at main gate
+      for (let i = 0; i < 6; i++) {
+        const stripe = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.85, 7.6),
+          new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 })
+        );
+        stripe.rotation.x = -Math.PI / 2;
+        stripe.position.set(-14 + i * 1.65, 0.06, 47);
+        worldGroup.add(stripe);
+      }
+
+      // South Secondary Road (Right side, X = +53)
+      const southRoadTex = roadTex.clone();
+      southRoadTex.needsUpdate = true;
+      southRoadTex.repeat.set(16, 1);
+      const southRoadMat = new THREE.MeshStandardMaterial({ map: southRoadTex, roughness: 0.82, metalness: 0.05 });
+      const southRoad = new THREE.Mesh(new THREE.PlaneGeometry(260, 7.8), southRoadMat);
+      southRoad.rotation.x = -Math.PI / 2;
+      southRoad.rotation.z = Math.PI / 2;
+      southRoad.position.set(53, 0.03, -20);
+      southRoad.receiveShadow = true;
+      worldGroup.add(southRoad);
+
+      // Internal Campus Roads
+      addPavement(-26, 5.5, 5.4, 71, 0.2, MATS.asphalt); // Left Avenue (Main Gate -> Back)
+      addPavement(21.5, 5.0, 5.2, 62, 0.2, MATS.asphalt); // Right Avenue
+      addPavement(-2, 31.8, 49, 4.8, 0.2, MATS.asphalt); // Front Cross Road
+      addPavement(-2, -25.8, 56, 5.2, 0.2, MATS.asphalt); // Back Avenue (front of Building 6)
+      addPavement(36, 11.6, 30, 4.6, 0.2, MATS.asphalt); // South Gate Connector
+      addPavement(-1, 3, 44, 4.0, 0.19, MATS.sidewalk); // Flagpole promenade walkway
+      addPavement(-26, 41.2, 6.2, 4.8, 0.16, MATS.asphalt); // Main Gate apron
+
+      // Pink-and-White School Perimeter Fence (inspired by physical scale model)
+      function buildFenceSegment(x1, z1, x2, z2) {
+        const dx = x2 - x1;
+        const dz = z2 - z1;
+        const len = Math.hypot(dx, dz);
+        const angle = Math.atan2(dx, dz);
+        const group = new THREE.Group();
+        group.position.set((x1 + x2) / 2, 0.2, (z1 + z2) / 2);
+        group.rotation.y = angle;
+
+        // Lower pink concrete base wall
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, len), MATS.fencePink);
+        base.position.y = 0.36;
+        base.castShadow = true;
+        base.receiveShadow = true;
+        group.add(base);
+
+        // White top rail
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, len), MATS.wallWhite);
+        rail.position.y = 1.48;
+        group.add(rail);
+
+        // Pillars every ~4.5 units
+        const count = Math.max(2, Math.round(len / 4.5));
+        for (let i = 0; i <= count; i++) {
+          const zOff = -len / 2 + (len * i) / count;
+          const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.72, 0.62), MATS.wallWhite);
+          pillar.position.set(0, 0.86, zOff);
+          pillar.castShadow = true;
+          group.add(pillar);
+
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.14, 0.76), MATS.fencePink);
+          cap.position.set(0, 1.76, zOff);
+          group.add(cap);
+        }
+        worldGroup.add(group);
+      }
+
+      // Front West fence (leaving gaps for Main Gate at x=-26 and Sign wall at x=-1)
+      buildFenceSegment(-46, 40, -29.5, 40);
+      buildFenceSegment(-22.5, 40, -10.5, 40);
+      buildFenceSegment(8.5, 40, 46, 40);
+      // Left North fence
+      buildFenceSegment(-46, 40, -46, -40);
+      // Back East fence
+      buildFenceSegment(-46, -40, 46, -40);
+      // Right South fence (leaving gap for South Gate at z=11.6)
+      buildFenceSegment(46, 40, 46, 14.3);
+      buildFenceSegment(46, 8.9, 46, -40);
+
+      /* =========================================================================
+       * 9. ARCHITECTURAL BUILDERS (COMPOSITE 3-12+ PART LOW-POLY DIORAMA MODELS)
+       * ========================================================================= */
+      function registerBuilding(id, group, hitW, hitH, hitD, hitOffsetY = hitH / 2) {
+        landmarkMeshes.set(id, group);
+        const hitMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(hitW, hitH, hitD),
+          new THREE.MeshBasicMaterial({ visible: false })
+        );
+        hitMesh.position.y = hitOffsetY;
+        hitMesh.userData.landmarkId = id;
+        group.add(hitMesh);
+        clickTargets.push(hitMesh);
+      }
+
+      // Helper: Hipped Roof Geometry (4-sided Thai school hipped roof)
+      function createHippedRoof(width, depth, height, overhang = 0.85, mat = MATS.roofRed) {
+        const w = width + overhang * 2;
+        const d = depth + overhang * 2;
+        const ridgeLen = Math.max(0.5, w - d * 0.75);
+        const hw = w / 2;
+        const hd = d / 2;
+        const hr = ridgeLen / 2;
+
+        const positions = new Float32Array([
+          // Front slope (+Z)
+          -hw, 0, hd,  hw, 0, hd,  hr, height, 0,
+          -hw, 0, hd,  hr, height, 0,  -hr, height, 0,
+          // Back slope (-Z)
+          hw, 0, -hd,  -hw, 0, -hd,  -hr, height, 0,
+          hw, 0, -hd,  -hr, height, 0,  hr, height, 0,
+          // Left hip (-X)
+          -hw, 0, -hd,  -hw, 0, hd,  -hr, height, 0,
+          // Right hip (+X)
+          hw, 0, hd,  hw, 0, -hd,  hr, height, 0,
+          // Bottom soffit
+          -hw, 0, hd,  -hw, 0, -hd,  hw, 0, -hd,
+          -hw, 0, hd,  hw, 0, -hd,  hw, 0, hd,
+        ]);
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.computeVertexNormals();
+        const roof = new THREE.Mesh(geo, mat);
+        roof.castShadow = true;
+        roof.receiveShadow = true;
+
+        const roofGroup = new THREE.Group();
+        roofGroup.add(roof);
+
+        // Ridge cap bar
+        const ridge = new THREE.Mesh(new THREE.BoxGeometry(ridgeLen + 0.35, 0.24, 0.28), MATS.wallWhite);
+        ridge.position.y = height + 0.04;
+        roofGroup.add(ridge);
+
+        return roofGroup;
+      }
+
+      // 9A. Standard Multi-Story Thai Classroom Building (Buildings 1, 2, 3, 4, 5 & Pink/Blue Building 6)
+      function buildSchoolBuilding({
+        id,
+        x,
+        z,
+        rotY = 0,
+        length = 16,
+        depth = 7.4,
+        floors = 2,
+        wallMat = MATS.wallCream,
+        roofMat = MATS.roofRed,
+        trimMat = MATS.wallWhite,
+        windowMat = MATS.windowClassroom,
+        hasClockGable = false,
+      }) {
+        const g = new THREE.Group();
+        g.position.set(x, 0.2, z);
+        g.rotation.y = rotY;
+
+        const floorH = 2.65;
+        const bodyH = floors * floorH;
+
+        // 1. Foundation Plinth & Entrance Steps
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(length + 0.8, 0.45, depth + 0.8), MATS.plinth);
+        plinth.position.y = 0.225;
+        plinth.receiveShadow = true;
+        plinth.castShadow = true;
+        g.add(plinth);
+
+        const steps = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.35, 1.35), MATS.sidewalk);
+        steps.position.set(0, 0.175, depth / 2 + 0.72);
+        steps.receiveShadow = true;
+        g.add(steps);
+
+        // 2. Main Wall Mass (recessed front corridor)
+        const mainBody = new THREE.Mesh(new THREE.BoxGeometry(length, bodyH, depth - 1.1), wallMat);
+        mainBody.position.set(0, 0.45 + bodyH / 2, -0.55);
+        mainBody.castShadow = true;
+        mainBody.receiveShadow = true;
+        g.add(mainBody);
+
+        // 3. Floor Corridor Slabs, Railings & Structural Columns
+        const bays = Math.max(5, Math.round(length / 2.6));
+        for (let f = 0; f < floors; f++) {
+          const yBase = 0.45 + f * floorH;
+
+          // Balcony slab
+          const slab = new THREE.Mesh(new THREE.BoxGeometry(length + 0.15, 0.22, 1.45), trimMat);
+          slab.position.set(0, yBase + 0.08, depth / 2 - 0.55);
+          slab.castShadow = true;
+          slab.receiveShadow = true;
+          g.add(slab);
+
+          // Corridor handrail on upper floors
+          if (f > 0) {
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(length - 0.3, 0.65, 0.14), trimMat);
+            rail.position.set(0, yBase + 0.46, depth / 2 + 0.05);
+            rail.castShadow = true;
+            g.add(rail);
+          }
+
+          // Windows along front & back
+          for (let b = 0; b < bays; b++) {
+            const wx = -length / 2 + 1.4 + (b * (length - 2.8)) / Math.max(1, bays - 1);
+            // Front classroom window
+            const winF = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.25, 0.12), windowMat);
+            winF.position.set(wx, yBase + 1.45, depth / 2 - 1.08);
+            g.add(winF);
+
+            // Back classroom window
+            const winB = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.25, 0.12), windowMat);
+            winB.position.set(wx, yBase + 1.45, -depth / 2 + 0.02);
+            g.add(winB);
+
+            // Window awning on back side
+            const awning = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.09, 0.38), trimMat);
+            awning.position.set(wx, yBase + 2.15, -depth / 2 - 0.14);
+            g.add(awning);
+          }
+        }
+
+        // Front exterior columns
+        const colCount = bays + 1;
+        for (let c = 0; c < colCount; c++) {
+          const cx = -length / 2 + 0.35 + (c * (length - 0.7)) / (colCount - 1);
+          const col = new THREE.Mesh(new THREE.BoxGeometry(0.28, bodyH, 0.28), trimMat);
+          col.position.set(cx, 0.45 + bodyH / 2, depth / 2 + 0.02);
+          col.castShadow = true;
+          g.add(col);
+        }
+
+        // Central entrance door
+        const door = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.0, 0.14), MATS.wood);
+        door.position.set(0, 1.45, depth / 2 - 1.07);
+        g.add(door);
+
+        // Roof cornice band
+        const cornice = new THREE.Mesh(new THREE.BoxGeometry(length + 0.5, 0.26, depth + 0.45), trimMat);
+        cornice.position.set(0, 0.45 + bodyH + 0.1, 0);
+        g.add(cornice);
+
+        // 4. Hipped Roof
+        const roofH = floors >= 3 ? 3.2 : 2.6;
+        const roof = createHippedRoof(length, depth, roofH, 0.9, roofMat);
+        roof.position.y = 0.45 + bodyH + 0.2;
+        g.add(roof);
+
+        // 5. Optional Central Decorative Gable + Clock (Building 6 flagship detail)
+        if (hasClockGable) {
+          const gableShape = new THREE.Shape();
+          gableShape.moveTo(-4.4, 0);
+          gableShape.lineTo(4.4, 0);
+          gableShape.lineTo(0, 3.05);
+          gableShape.closePath();
+          const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 2.2, bevelEnabled: false });
+          const gableWall = new THREE.Mesh(gableGeo, wallMat);
+          gableWall.position.set(0, 0.45 + bodyH + 0.18, depth / 2 - 1.5);
+          gableWall.castShadow = true;
+          g.add(gableWall);
+
+          // Gable roof wings
+          const wingGeo = new THREE.BoxGeometry(5.55, 0.22, 2.75);
+          const leftWing = new THREE.Mesh(wingGeo, roofMat);
+          leftWing.position.set(-2.35, 0.45 + bodyH + 1.78, depth / 2 - 0.35);
+          leftWing.rotation.z = Math.atan2(3.05, 4.4);
+          leftWing.castShadow = true;
+          g.add(leftWing);
+
+          const rightWing = new THREE.Mesh(wingGeo, roofMat);
+          rightWing.position.set(2.35, 0.45 + bodyH + 1.78, depth / 2 - 0.35);
+          rightWing.rotation.z = -Math.atan2(3.05, 4.4);
+          rightWing.castShadow = true;
+          g.add(rightWing);
+
+          // Clock emblem
+          const clockFace = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.18, 20), MATS.wallWhite);
+          clockFace.rotation.x = Math.PI / 2;
+          clockFace.position.set(0, 0.45 + bodyH + 1.35, depth / 2 + 0.72);
+          g.add(clockFace);
+
+          const clockRing = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.1, 8, 20), MATS.gold);
+          clockRing.position.set(0, 0.45 + bodyH + 1.35, depth / 2 + 0.8);
+          g.add(clockRing);
+        }
+
+        // Front flower boxes flanking steps
+        [-4.5, 4.5].forEach((fx) => {
+          if (Math.abs(fx) < length / 2 - 1.5) {
+            const box = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.42, 0.65), MATS.wallWhite);
+            box.position.set(fx, 0.21, depth / 2 + 0.65);
+            g.add(box);
+            const bush = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.4, 0.48), MATS.grassDark);
+            bush.position.set(fx, 0.52, depth / 2 + 0.65);
+            g.add(bush);
+          }
+        });
+
+        worldGroup.add(g);
+        if (id) registerBuilding(id, g, length + 1.2, bodyH + roofH + 1, depth + 1.4);
+        return g;
+      }
+
+      // 9B. Iconic Dome Pavilion (White-Silver Curved Arch + Royal Blue Skylight + Basketball Court)
+      function buildDome() {
+        const g = new THREE.Group();
+        g.position.set(-1, 0.2, 19);
+
+        const w = 23.2;
+        const l = 17.5;
+        const colH = 5.4;
+        const archH = 4.2;
+
+        // Raised concrete platform
+        const base = new THREE.Mesh(new THREE.BoxGeometry(w + 1.2, 0.35, l + 1.2), MATS.plinth);
+        base.position.y = 0.175;
+        base.receiveShadow = true;
+        g.add(base);
+
+        // Detailed Basketball Court Floor
+        const courtMat = new THREE.MeshStandardMaterial({ map: courtTex, roughness: 0.62, metalness: 0.05 });
+        const court = new THREE.Mesh(new THREE.PlaneGeometry(w - 1.2, l - 1.2), courtMat);
+        court.rotation.x = -Math.PI / 2;
+        court.position.y = 0.37;
+        court.receiveShadow = true;
+        g.add(court);
+
+        // Two Basketball Hoops (left & right ends)
+        [-9.2, 9.2].forEach((hx) => {
+          const dir = hx < 0 ? 1 : -1;
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 3.2, 8), MATS.darkSteel);
+          post.position.set(hx, 1.9, 0);
+          g.add(post);
+          const board = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.1, 1.65), MATS.wallWhite);
+          board.position.set(hx + dir * 0.45, 3.2, 0);
+          g.add(board);
+          const rim = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.04, 6, 14), MATS.roofRed);
+          rim.rotation.x = Math.PI / 2;
+          rim.position.set(hx + dir * 0.78, 2.95, 0);
+          g.add(rim);
+        });
+
+        // Structural Columns along both sides (X = ±w/2)
+        for (let i = 0; i < 5; i++) {
+          const cz = -l / 2 + 0.8 + (i * (l - 1.6)) / 4;
+          [-w / 2 + 0.45, w / 2 - 0.45].forEach((cx) => {
+            const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, colH, 10), MATS.steel);
+            col.position.set(cx, 0.35 + colH / 2, cz);
+            col.castShadow = true;
+            g.add(col);
+          });
+        }
+
+        // Curved Arched Dome Roof (ExtrudeGeometry arch shell)
+        const archShape = new THREE.Shape();
+        const halfW = w / 2 + 0.9;
+        const segments = 24;
+        for (let i = 0; i <= segments; i++) {
+          const t = i / segments;
+          const px = -halfW + t * halfW * 2;
+          const py = Math.sin(t * Math.PI) * archH;
+          if (i === 0) archShape.moveTo(px, py);
+          else archShape.lineTo(px, py);
+        }
+        for (let i = segments; i >= 0; i--) {
+          const t = i / segments;
+          const px = -halfW + t * halfW * 2;
+          const py = Math.sin(t * Math.PI) * archH - 0.42;
+          archShape.lineTo(px, py);
+        }
+        archShape.closePath();
+
+        const archGeo = new THREE.ExtrudeGeometry(archShape, { depth: l + 1.4, bevelEnabled: false });
+        const archMesh = new THREE.Mesh(archGeo, MATS.roofSilver);
+        archMesh.position.set(0, colH + 0.35, -(l + 1.4) / 2);
+        archMesh.castShadow = true;
+        archMesh.receiveShadow = true;
+        g.add(archMesh);
+
+        // Signature Royal-Blue Skylight Ridge on top (seen in scale model!)
+        const skyRidge = new THREE.Mesh(
+          new THREE.BoxGeometry(3.4, 0.52, l + 1.55),
+          MATS.roofBlueRidge
+        );
+        skyRidge.position.set(0, colH + archH + 0.42, 0);
+        skyRidge.castShadow = true;
+        g.add(skyRidge);
+
+        // Front fascia blue sign beam
+        const fascia = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.85, 0.24), MATS.roofBlueRidge);
+        fascia.position.set(0, colH + 0.7, l / 2 + 0.55);
+        g.add(fascia);
+
+        // Overhead interior light fixtures (glow at night)
+        [-5, 0, 5].forEach((lx) => {
+          [-4, 4].forEach((lz) => {
+            const bulb = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.16, 0.4), lampBulbMat);
+            bulb.position.set(lx, colH + archH * 0.72, lz);
+            g.add(bulb);
+          });
+        });
+
+        worldGroup.add(g);
+        registerBuilding('dome', g, w + 1.5, colH + archH + 1, l + 1.6);
+      }
+
+      // 9C. Flagpole Plaza with Animated Waving Thai Flag
+      let flagGeometry = null;
+      let flagBasePos = null;
+      function buildFlagpole() {
+        const g = new THREE.Group();
+        g.position.set(-1, 0.2, 3);
+
+        // 3-tier circular pedestal
+        const tier1 = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.9, 0.32, 28), MATS.sidewalk);
+        tier1.position.y = 0.16;
+        tier1.receiveShadow = true;
+        g.add(tier1);
+
+        // Concentric lush flower ring
+        const soilRing = new THREE.Mesh(new THREE.CylinderGeometry(3.55, 3.7, 0.42, 24), MATS.grassDark);
+        soilRing.position.y = 0.36;
+        g.add(soilRing);
+
+        const flowerColors = [0xf43f5e, 0xfbbf24, 0xf97316, 0xec4899, 0xfef08a];
+        for (let i = 0; i < 24; i++) {
+          const ang = (i / 24) * Math.PI * 2;
+          const fl = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(0.32, 0),
+            new THREE.MeshStandardMaterial({
+              color: flowerColors[i % flowerColors.length],
+              roughness: 0.75,
+              flatShading: true,
+            })
+          );
+          fl.position.set(Math.cos(ang) * 2.95, 0.72, Math.sin(ang) * 2.95);
+          g.add(fl);
+        }
+
+        const tier2 = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.2, 0.65, 20), MATS.wallWhite);
+        tier2.position.y = 0.65;
+        tier2.castShadow = true;
+        g.add(tier2);
+
+        const tier3 = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.15, 0.65, 16), MATS.wallCream);
+        tier3.position.y = 1.25;
+        tier3.castShadow = true;
+        g.add(tier3);
+
+        // Tall tapered metallic pole
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.16, 13.4, 12), MATS.steel);
+        pole.position.y = 8.1;
+        pole.castShadow = true;
+        g.add(pole);
+
+        // Golden finial sphere
+        const finial = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), MATS.gold);
+        finial.position.y = 14.88;
+        g.add(finial);
+
+        // Subdivided Thai Flag Plane (animated in render loop)
+        flagGeometry = new THREE.PlaneGeometry(3.9, 2.4, 18, 6);
+        flagGeometry.translate(1.95, 0, 0);
+        flagBasePos = new Float32Array(flagGeometry.attributes.position.array);
+
+        const flagMat = new THREE.MeshStandardMaterial({
+          map: thaiFlagTex,
+          side: THREE.DoubleSide,
+          roughness: 0.6,
+          metalness: 0.05,
+        });
+        const flagMesh = new THREE.Mesh(flagGeometry, flagMat);
+        flagMesh.position.set(0.1, 13.35, 0);
+        flagMesh.castShadow = true;
+        g.add(flagMesh);
+
+        worldGroup.add(g);
+        registerBuilding('flagpole', g, 9.5, 15.2, 9.5);
+      }
+
+      // 9D. Multipurpose Hall (อาคารอเนกประสงค์)
+      function buildMultipurpose() {
+        const g = new THREE.Group();
+        g.position.set(-1, 0.2, -13);
+
+        const w = 23.4;
+        const d = 14.4;
+        const h = 5.4;
+
+        // Plinth & wide grand stairs facing West (+Z)
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 1, 0.55, d + 1), MATS.plinth);
+        plinth.position.y = 0.275;
+        plinth.receiveShadow = true;
+        g.add(plinth);
+
+        const steps = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.42, 1.8), MATS.sidewalk);
+        steps.position.set(0, 0.21, d / 2 + 1.0);
+        g.add(steps);
+
+        // Main Hall Structure
+        const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), MATS.wallCream);
+        body.position.y = 0.55 + h / 2;
+        body.castShadow = true;
+        body.receiveShadow = true;
+        g.add(body);
+
+        // Glass Atrium Lobby Entrance (+Z front)
+        const lobbyFrame = new THREE.Mesh(new THREE.BoxGeometry(8.2, 4.1, 0.6), MATS.darkSteel);
+        lobbyFrame.position.set(0, 2.6, d / 2 + 0.08);
+        g.add(lobbyFrame);
+
+        const lobbyGlass = new THREE.Mesh(new THREE.BoxGeometry(7.6, 3.6, 0.65), MATS.windowBlue);
+        lobbyGlass.position.set(0, 2.55, d / 2 + 0.1);
+        g.add(lobbyGlass);
+
+        // Entrance Canopy
+        const canopy = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.34, 2.4), MATS.roofSilver);
+        canopy.position.set(0, 4.75, d / 2 + 1.0);
+        canopy.castShadow = true;
+        g.add(canopy);
+
+        // Flanking tall windows & pilasters on front/sides
+        [-8.6, -6.2, 6.2, 8.6].forEach((wx) => {
+          const win = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.8, 0.16), MATS.windowWarm);
+          win.position.set(wx, 3.0, d / 2 + 0.05);
+          g.add(win);
+          const winB = win.clone();
+          winB.position.z = -d / 2 - 0.05;
+          g.add(winB);
+        });
+
+        for (let i = -2; i <= 2; i++) {
+          const sideWin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.5, 1.8), MATS.windowWarm);
+          sideWin.position.set(w / 2 + 0.05, 3.2, i * 2.5);
+          g.add(sideWin);
+          const sideWinL = sideWin.clone();
+          sideWinL.position.x = -w / 2 - 0.05;
+          g.add(sideWinL);
+        }
+
+        // Blue-Grey Hipped Roof + Raised Clerestory Monitor
+        const roof = createHippedRoof(w, d, 3.1, 1.0, MATS.roofSlate);
+        roof.position.y = 0.55 + h;
+        g.add(roof);
+
+        const monitor = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.75, 4.2), MATS.roofSilver);
+        monitor.position.y = 0.55 + h + 2.4;
+        monitor.castShadow = true;
+        g.add(monitor);
+
+        worldGroup.add(g);
+        registerBuilding('multipurpose', g, w + 1.4, h + 3.8, d + 2.2);
+      }
+
+      // 9E. Gymnasium (โรงยิม — Curved Metallic Blue-Silver Barrel Roof)
+      function buildGymnasium() {
+        const g = new THREE.Group();
+        g.position.set(33, 0.2, -33);
+
+        const w = 15.6;
+        const d = 10.6;
+        const h = 4.9;
+
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.9, 0.45, d + 0.9), MATS.plinth);
+        plinth.position.y = 0.225;
+        plinth.receiveShadow = true;
+        g.add(plinth);
+
+        const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), MATS.wallWhite);
+        body.position.y = 0.45 + h / 2;
+        body.castShadow = true;
+        body.receiveShadow = true;
+        g.add(body);
+
+        // Front wide glass doors & clerestory strip
+        const doors = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.8, 0.18), MATS.windowBlue);
+        doors.position.set(0, 1.85, d / 2 + 0.05);
+        g.add(doors);
+
+        const clerestory = new THREE.Mesh(new THREE.BoxGeometry(w - 2.2, 1.05, 0.16), MATS.windowWarm);
+        clerestory.position.set(0, 4.25, d / 2 + 0.05);
+        g.add(clerestory);
+
+        const clerestoryL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.05, d - 2.2), MATS.windowWarm);
+        clerestoryL.position.set(-w / 2 - 0.05, 4.25, 0);
+        g.add(clerestoryL);
+
+        // Curved Barrel Vault Roof (blue-silver)
+        const vaultShape = new THREE.Shape();
+        const hw = w / 2 + 0.85;
+        const seg = 20;
+        for (let i = 0; i <= seg; i++) {
+          const t = i / seg;
+          const px = -hw + t * hw * 2;
+          const py = Math.sin(t * Math.PI) * 3.1;
+          if (i === 0) vaultShape.moveTo(px, py);
+          else vaultShape.lineTo(px, py);
+        }
+        vaultShape.lineTo(hw, 0);
+        vaultShape.lineTo(-hw, 0);
+        vaultShape.closePath();
+
+        const vaultGeo = new THREE.ExtrudeGeometry(vaultShape, { depth: d + 1.2, bevelEnabled: false });
+        const vault = new THREE.Mesh(vaultGeo, MATS.roofSkyBlue);
+        vault.position.set(0, 0.45 + h, -(d + 1.2) / 2);
+        vault.castShadow = true;
+        vault.receiveShadow = true;
+        g.add(vault);
+
+        // Silver accent ribs on roof
+        for (let i = -2; i <= 2; i++) {
+          const rib = new THREE.Mesh(new THREE.BoxGeometry(w + 1.2, 0.25, 0.22), MATS.roofSilver);
+          rib.position.set(0, 0.45 + h + 0.12, i * 2.4);
+          g.add(rib);
+        }
+
+        worldGroup.add(g);
+        registerBuilding('gym', g, w + 1.4, h + 3.6, d + 1.4);
+      }
+
+      // 9F. Library (ห้องสมุด) & Infirmary (เรือนพยาบาล)
+      function buildLibrary() {
+        const g = new THREE.Group();
+        g.position.set(34, 0.2, 30);
+
+        const w = 10.6;
+        const d = 10.2;
+        const h = 4.8;
+
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.8, 0.4, d + 0.8), MATS.plinth);
+        plinth.position.y = 0.2;
+        plinth.receiveShadow = true;
+        g.add(plinth);
+
+        const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), MATS.wallCream);
+        body.position.y = 0.4 + h / 2;
+        body.castShadow = true;
+        body.receiveShadow = true;
+        g.add(body);
+
+        // Panoramic reading room windows on West (-X) and North (-Z)
+        for (let f = 0; f < 2; f++) {
+          const wy = 1.65 + f * 2.15;
+          [-2.7, 0, 2.7].forEach((oz) => {
+            const win = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.35, 2.0), MATS.windowWarm);
+            win.position.set(-w / 2 - 0.04, wy, oz);
+            g.add(win);
+          });
+          [-2.8, 0, 2.8].forEach((ox) => {
+            const winF = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.35, 0.16), MATS.windowWarm);
+            winF.position.set(ox, wy, -d / 2 - 0.04);
+            g.add(winF);
+          });
+        }
+
+        const roof = createHippedRoof(w, d, 2.7, 0.9, MATS.roofRed);
+        roof.position.y = 0.4 + h;
+        g.add(roof);
+
+        worldGroup.add(g);
+        registerBuilding('library', g, w + 1.2, h + 3.2, d + 1.2);
+      }
+
+      function buildInfirmary() {
+        const g = new THREE.Group();
+        g.position.set(35, 0.2, 18.75);
+
+        const w = 8.4;
+        const d = 5.2;
+        const h = 2.9;
+
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.32, d + 0.6), MATS.plinth);
+        plinth.position.y = 0.16;
+        g.add(plinth);
+
+        const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), MATS.wallWhite);
+        body.position.y = 0.32 + h / 2;
+        body.castShadow = true;
+        body.receiveShadow = true;
+        g.add(body);
+
+        // Red Cross Signboard on front (-X facing campus road & +Z facing road)
+        const crossMat = new THREE.MeshStandardMaterial({ map: redCrossTex, roughness: 0.45 });
+        const sign1 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.45, 1.45), crossMat);
+        sign1.position.set(-w / 2 - 0.08, 2.05, 0);
+        g.add(sign1);
+
+        const sign2 = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.35, 0.12), crossMat);
+        sign2.position.set(-2.3, 2.05, d / 2 + 0.08);
+        g.add(sign2);
+
+        const win = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.2, 0.14), MATS.windowClassroom);
+        win.position.set(1.4, 1.9, d / 2 + 0.04);
+        g.add(win);
+
+        const roof = createHippedRoof(w, d, 1.85, 0.7, MATS.roofRedDark);
+        roof.position.y = 0.32 + h;
+        g.add(roof);
+
+        worldGroup.add(g);
+        registerBuilding('infirmary', g, w + 1, h + 2.3, d + 1);
+      }
+
+      // 9G. School Entrance Sign Wall, Main Gate, Guardhouse, Buddha Shrine & Restrooms
+      function buildFrontEntranceAndSign() {
+        const g = new THREE.Group();
+        g.position.set(0, 0.2, 39.5);
+
+        // Stepped decorative brick/cream monument wall at x=-1
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(18.5, 0.55, 1.8), MATS.plinth);
+        plinth.position.set(-1, 0.275, 0);
+        plinth.receiveShadow = true;
+        g.add(plinth);
+
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(16.8, 2.65, 0.9), MATS.wallWhite);
+        wall.position.set(-1, 1.75, 0);
+        wall.castShadow = true;
+        wall.receiveShadow = true;
+        g.add(wall);
+
+        // Front gold-blue Thai Signboard
+        const signMat = new THREE.MeshStandardMaterial({
+          map: schoolSignTex,
+          roughness: 0.35,
+          metalness: 0.2,
+        });
+        const signBoard = new THREE.Mesh(new THREE.BoxGeometry(15.2, 2.15, 0.16), signMat);
+        signBoard.position.set(-1, 1.8, 0.5);
+        g.add(signBoard);
+
+        // Ornamental pink & gold cap pillars
+        [-9.7, 7.7].forEach((px) => {
+          const pil = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.4, 1.1), MATS.fencePink);
+          pil.position.set(px, 1.7, 0);
+          pil.castShadow = true;
+          g.add(pil);
+          const finial = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), MATS.gold);
+          finial.position.set(px, 3.65, 0);
+          g.add(finial);
+        });
+
+        // Row of colorful mini ceremonial flags behind the sign
+        const miniFlagColors = [0xfef08a, 0x38bdf8, 0xf472b6, 0xef4444, 0xf8fafc, 0x3b82f6, 0xfacc15];
+        for (let i = 0; i < 7; i++) {
+          const fx = -7.0 + i * 2.0;
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 4.8, 6), MATS.steel);
+          pole.position.set(fx, 2.4, -0.75);
+          g.add(pole);
+          const flag = new THREE.Mesh(
+            new THREE.BoxGeometry(0.85, 0.55, 0.04),
+            new THREE.MeshStandardMaterial({ color: miniFlagColors[i], roughness: 0.6 })
+          );
+          flag.position.set(fx + 0.42, 4.45, -0.75);
+          g.add(flag);
+        }
+
+        // Main Gate Pillars & Wrought Iron Gate at x = -26
+        [-29.3, -22.7].forEach((gx) => {
+          const gp = new THREE.Mesh(new THREE.BoxGeometry(1.05, 3.7, 1.05), MATS.wallWhite);
+          gp.position.set(gx, 1.85, 0.5);
+          gp.castShadow = true;
+          g.add(gp);
+          const gCap = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.85, 4), MATS.fencePink);
+          gCap.rotation.y = Math.PI / 4;
+          gCap.position.set(gx, 4.1, 0.5);
+          g.add(gCap);
+        });
+
+        // Overhead Gate Arch Beam
+        const archBeam = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.55, 0.65), MATS.roofBlueRidge);
+        archBeam.position.set(-26, 3.55, 0.5);
+        archBeam.castShadow = true;
+        g.add(archBeam);
+
+        // Open sliding gate leaf
+        const gateLeaf = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.8, 0.14), MATS.darkSteel);
+        gateLeaf.position.set(-30.9, 1.0, 0.1);
+        g.add(gateLeaf);
+
+        worldGroup.add(g);
+        registerBuilding('gate-sign', g, 34, 5, 4);
+      }
+
+      function buildGuardhouse() {
+        const g = new THREE.Group();
+        g.position.set(-34.5, 0.2, 34);
+
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.3, 3.6), MATS.plinth);
+        plinth.position.y = 0.15;
+        g.add(plinth);
+
+        const body = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.4, 2.9), MATS.wallCream);
+        body.position.y = 1.5;
+        body.castShadow = true;
+        g.add(body);
+
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(3.52, 0.95, 2.3), MATS.windowWarm);
+        glass.position.y = 1.9;
+        g.add(glass);
+
+        const roof = createHippedRoof(3.6, 3.1, 1.5, 0.65, MATS.roofRed);
+        roof.position.y = 2.7;
+        g.add(roof);
+
+        // Entry barrier pole next to road
+        const barrierBase = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.1, 0.45), MATS.roofRed);
+        barrierBase.position.set(5.4, 0.55, 1.2);
+        g.add(barrierBase);
+
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.12, 0.12), MATS.wallWhite);
+        arm.position.set(7.1, 1.45, 1.2);
+        arm.rotation.z = 0.28; // Raised welcoming angle
+        g.add(arm);
+
+        worldGroup.add(g);
+        registerBuilding('guardhouse', g, 5.5, 4.6, 4.5);
+      }
+
+      function buildBuddhaShrine() {
+        const g = new THREE.Group();
+        g.position.set(-17.5, 0.2, 33.5);
+
+        const base = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.55, 3.8), MATS.wallWhite);
+        base.position.y = 0.275;
+        base.castShadow = true;
+        g.add(base);
+
+        // 4 slender Thai pavilion columns
+        [
+          [-1.3, -1.3],
+          [1.3, -1.3],
+          [-1.3, 1.3],
+          [1.3, 1.3],
+        ].forEach(([cx, cz]) => {
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 2.4, 8), MATS.wallWhite);
+          col.position.set(cx, 1.75, cz);
+          col.castShadow = true;
+          g.add(col);
+        });
+
+        // Golden Buddha Statue Silhouette
+        const lotusSeat = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.68, 0.45, 10), MATS.gold);
+        lotusSeat.position.y = 0.78;
+        g.add(lotusSeat);
+        const torso = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.95, 10), MATS.gold);
+        torso.position.y = 1.42;
+        g.add(torso);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), MATS.gold);
+        head.position.y = 1.98;
+        g.add(head);
+        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.26, 6), MATS.gold);
+        flame.position.y = 2.3;
+        g.add(flame);
+
+        // Tiered Thai Red & Gold Roof
+        const tier1 = new THREE.Mesh(new THREE.ConeGeometry(2.7, 1.35, 4), MATS.roofRed);
+        tier1.rotation.y = Math.PI / 4;
+        tier1.position.y = 3.55;
+        tier1.castShadow = true;
+        g.add(tier1);
+
+        const tier2 = new THREE.Mesh(new THREE.ConeGeometry(1.75, 1.25, 4), MATS.roofRedDark);
+        tier2.rotation.y = Math.PI / 4;
+        tier2.position.y = 4.35;
+        g.add(tier2);
+
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.9, 6), MATS.gold);
+        spire.position.y = 5.3;
+        g.add(spire);
+
+        worldGroup.add(g);
+        registerBuilding('shrine', g, 4.4, 5.8, 4.4);
+      }
+
+      function buildRestroom(x, z, rotY = 0) {
+        const g = new THREE.Group();
+        g.position.set(x, 0.2, z);
+        g.rotation.y = rotY;
+        const body = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.2, 2.8), MATS.wallWhite);
+        body.position.y = 1.1;
+        body.castShadow = true;
+        body.receiveShadow = true;
+        g.add(body);
+        const roof = createHippedRoof(4.4, 2.8, 1.35, 0.55, MATS.roofRedDark);
+        roof.position.y = 2.2;
+        g.add(roof);
+        worldGroup.add(g);
+      }
+
+      /* =========================================================================
+       * 10. ASSEMBLE ALL CAMPUS BUILDINGS (MATCHING REFERENCE MAPS & PROMPT)
+       * ========================================================================= */
+      // Front Zone (West)
+      buildFrontEntranceAndSign();
+      buildGuardhouse();
+      buildBuddhaShrine();
+
+      // Center Zone
+      buildDome();
+      buildFlagpole();
+      buildMultipurpose();
+
+      // Signature Building 6 (สีชมพูหลังคาสีฟ้า!) spanning back (East)
+      buildSchoolBuilding({
+        id: 'building6',
+        x: -1,
+        z: -34,
+        rotY: 0,
+        length: 35,
+        depth: 8.0,
+        floors: 3,
+        wallMat: MATS.wallPink,
+        roofMat: MATS.roofSkyBlue,
+        trimMat: MATS.wallWhite,
+        windowMat: MATS.windowBlue,
+        hasClockGable: true,
+      });
+
+      // Left Zone (North): Buildings 1, 2, 3 facing +X (East/Campus center)
+      buildSchoolBuilding({ id: 'building1', x: -36, z: 21, rotY: Math.PI / 2, length: 15.6, depth: 7.4, floors: 2 });
+      buildRestroom(-38.5, 10.5, Math.PI / 2);
+      buildSchoolBuilding({ id: 'building2', x: -36, z: 0, rotY: Math.PI / 2, length: 15.6, depth: 7.4, floors: 2 });
+      buildRestroom(-38.5, -10.5, Math.PI / 2);
+      buildSchoolBuilding({ id: 'building3', x: -36, z: -21, rotY: Math.PI / 2, length: 15.6, depth: 7.4, floors: 2 });
+      buildRestroom(-37.5, -34, 0);
+
+      // Right Zone (South): Library, Infirmary, Buildings 4 & 5, Gymnasium
+      buildLibrary();
+      buildInfirmary();
+      buildSchoolBuilding({ id: 'building4', x: 34, z: 0, rotY: -Math.PI / 2, length: 13.8, depth: 7.2, floors: 2 });
+      buildRestroom(42, -8.5, -Math.PI / 2);
+      buildSchoolBuilding({ id: 'building5', x: 34, z: -17, rotY: -Math.PI / 2, length: 13.8, depth: 7.2, floors: 2 });
+      buildGymnasium();
+
+      /* =========================================================================
+       * 11. LOW-POLY TREES (SHADE, PINE & PALM), FLOWERS, LAMPS & NEIGHBORHOOD
+       * ========================================================================= */
+      const treeLeafMats = [
+        new THREE.MeshStandardMaterial({ color: 0x3b8f3c, roughness: 0.85, flatShading: true }),
+        new THREE.MeshStandardMaterial({ color: 0x4ca644, roughness: 0.85, flatShading: true }),
+        new THREE.MeshStandardMaterial({ color: 0x2f7a38, roughness: 0.88, flatShading: true }),
+        new THREE.MeshStandardMaterial({ color: 0x62b549, roughness: 0.82, flatShading: true }),
+      ];
+
+      function addShadeTree(x, z, scale = 1.0) {
+        const g = new THREE.Group();
+        g.position.set(x, 0.18, z);
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.3, 1.75, 6), MATS.wood);
+        trunk.position.y = 0.88;
+        trunk.castShadow = true;
+        g.add(trunk);
+
+        const mat = treeLeafMats[Math.floor(Math.abs(x * 7 + z * 13)) % treeLeafMats.length];
+        const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45, 0), mat);
+        c1.position.set(0, 2.35, 0);
+        c1.castShadow = true;
+        g.add(c1);
+
+        const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.05, 0), mat);
+        c2.position.set(0.75, 2.1, 0.4);
+        c2.castShadow = true;
+        g.add(c2);
+
+        const c3 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), mat);
+        c3.position.set(-0.68, 2.2, -0.45);
+        g.add(c3);
+
+        g.scale.setScalar(scale);
+        g.rotation.y = (x + z) * 0.7;
+        worldGroup.add(g);
+      }
+
+      function addPineTree(x, z, scale = 1.0) {
+        const g = new THREE.Group();
+        g.position.set(x, 0.18, z);
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 1.3, 6), MATS.wood);
+        trunk.position.y = 0.65;
+        g.add(trunk);
+        const mat = treeLeafMats[2];
+        [
+          [1.35, 1.85, 1.8],
+          [1.05, 1.65, 2.85],
+          [0.72, 1.35, 3.85],
+        ].forEach(([r, h, y]) => {
+          const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), mat);
+          cone.position.y = y;
+          cone.castShadow = true;
+          g.add(cone);
+        });
+        g.scale.setScalar(scale);
+        worldGroup.add(g);
+      }
+
+      function addPalmTree(x, z, scale = 1.0) {
+        const g = new THREE.Group();
+        g.position.set(x, 0.18, z);
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.26, 3.8, 7), MATS.wood);
+        trunk.position.y = 1.9;
+        trunk.castShadow = true;
+        g.add(trunk);
+        const leafMat = treeLeafMats[1];
+        for (let i = 0; i < 6; i++) {
+          const frond = new THREE.Mesh(new THREE.ConeGeometry(0.42, 2.2, 4), leafMat);
+          const ang = (i / 6) * Math.PI * 2;
+          frond.position.set(Math.cos(ang) * 0.95, 3.7, Math.sin(ang) * 0.95);
+          frond.rotation.z = -Math.cos(ang) * 1.1;
+          frond.rotation.x = Math.sin(ang) * 1.1;
+          frond.castShadow = true;
+          g.add(frond);
+        }
+        g.scale.setScalar(scale);
+        worldGroup.add(g);
+      }
+
+      // Curated Campus Trees (Boulevards, Flagpole garden, Dome edges, Gym palms, Perimeter)
+      const campusPalms = [
+        [-9, 7.5],
+        [7, 7.5],
+        [-9, -1.5],
+        [7, -1.5],
+        [27.5, -26.5],
+        [33, -26.5],
+        [38.5, -26.5],
+        [-13, 35.5],
+        [10, 35.5],
+      ];
+      campusPalms.forEach(([x, z], i) => addPalmTree(x, z, 0.9 + (i % 3) * 0.1));
+
+      const campusShadeTrees = [
+        [-21, 24],
+        [-21, 16],
+        [-21, 8],
+        [-21, -4],
+        [-21, -14],
+        [-21, -22],
+        [16.5, 25],
+        [16.5, 16],
+        [16.5, 8],
+        [16.5, -6],
+        [16.5, -16],
+        [-30.5, 11],
+        [-30.5, -10],
+        [-30.5, -31],
+        [26, 33],
+        [26, 22],
+        [26, 6],
+        [26, -9],
+        [26, -21],
+        [-18, -29.5],
+        [16, -29.5],
+        [19, 36.5],
+        [42, 35],
+        [42, 24],
+        [-42.5, 36],
+        [-42.5, 10],
+        [-42.5, -10],
+        [-42.5, -35],
+      ];
+      campusShadeTrees.forEach(([x, z], i) => {
+        if (i % 4 === 0) addPineTree(x, z, 0.85 + (i % 3) * 0.1);
+        else addShadeTree(x, z, 0.82 + (i % 4) * 0.11);
+      });
+
+      // Surrounding Neighborhood Context (Low-Poly houses & groves outside fence so scene feels alive)
+      const houseRoofColors = [0xd97757, 0x64748b, 0xb45309, 0x4f7cac];
+      const neighborHouses = [
+        [-64, 24, 0],
+        [-66, 2, 0.15],
+        [-64, -22, 0],
+        [-48, -56, 0.2],
+        [-20, -58, 0],
+        [12, -57, -0.1],
+        [42, -56, 0.1],
+        [72, 22, Math.PI / 2],
+        [72, -6, Math.PI / 2],
+        [72, -32, Math.PI / 2],
+        [-35, 65, 0],
+        [-8, 66, 0],
+        [22, 65, 0],
+      ];
+      neighborHouses.forEach(([hx, hz, rot], idx) => {
+        const hg = new THREE.Group();
+        hg.position.set(hx, -0.15, hz);
+        hg.rotation.y = rot;
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(7.5 + (idx % 3), 3.4 + (idx % 2) * 1.4, 6.2),
+          MATS.wallCream
+        );
+        body.position.y = 1.8;
+        body.castShadow = true;
+        body.receiveShadow = true;
+        hg.add(body);
+        const rMat = new THREE.MeshStandardMaterial({
+          color: houseRoofColors[idx % houseRoofColors.length],
+          roughness: 0.72,
+        });
+        const roof = createHippedRoof(7.6 + (idx % 3), 6.3, 2.1, 0.6, rMat);
+        roof.position.y = 3.5 + (idx % 2) * 1.4;
+        hg.add(roof);
+        worldGroup.add(hg);
+      });
+
+      // Outer Trees Ring
+      for (let i = 0; i < 65; i++) {
+        const ang = (i / 65) * Math.PI * 2;
+        const dist = 68 + (i % 5) * 14;
+        const tx = Math.cos(ang) * dist;
+        const tz = Math.sin(ang) * dist * 0.92;
+        // Skip roads
+        if (Math.abs(tz - 47) < 8 || Math.abs(tx - 53) < 7) continue;
+        if (i % 3 === 0) addPineTree(tx, tz, 1.05 + (i % 3) * 0.18);
+        else addShadeTree(tx, tz, 1.0 + (i % 4) * 0.16);
+      }
+
+      // Campus & Road Streetlamps (เสาไฟ — auto light up at dusk/night)
+      function addStreetLamp(x, z) {
+        const g = new THREE.Group();
+        g.position.set(x, 0.2, z);
+
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, 4.4, 7), MATS.darkSteel);
+        pole.position.y = 2.2;
+        pole.castShadow = true;
+        g.add(pole);
+
+        const head = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.18, 0.22, 8), MATS.darkSteel);
+        head.position.y = 4.55;
+        g.add(head);
+
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), lampBulbMat);
+        bulb.position.y = 4.35;
+        g.add(bulb);
+
+        // Soft night ground glow disc
+        const glowMat = new THREE.MeshBasicMaterial({
+          map: glowTex,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        });
+        const glowPool = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 7.2), glowMat);
+        glowPool.rotation.x = -Math.PI / 2;
+        glowPool.position.y = 0.08;
+        g.add(glowPool);
+        lampGlowPools.push(glowMat);
+
+        worldGroup.add(g);
+      }
+
+      const lampCoords = [
+        [-22.8, 30],
+        [-22.8, 16],
+        [-22.8, 2],
+        [-22.8, -12],
+        [-22.8, -23],
+        [18.2, 30],
+        [18.2, 16],
+        [18.2, 2],
+        [18.2, -12],
+        [18.2, -23],
+        [-10, -22.8],
+        [8, -22.8],
+        [-12, 34.8],
+        [10, 34.8],
+        [-38, 41.2],
+        [-16, 41.2],
+        [6, 41.2],
+        [28, 41.2],
+        [48.5, 32],
+        [48.5, 4],
+        [48.5, -24],
+      ];
+      lampCoords.forEach(([lx, lz]) => addStreetLamp(lx, lz));
+
+      /* =========================================================================
+       * 12. ANIMATED TRAFFIC: SCHOOL BUSES & CARS ON ROADS
+       * ========================================================================= */
+      const vehicles = [];
+
+      function buildVehicle({ type = 'car', color = 0x3b82f6 }) {
+        const g = new THREE.Group();
+        const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.25 });
+        const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+        const glassMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.15, metalness: 0.6 });
+        const tailMat = new THREE.MeshStandardMaterial({
+          color: 0xef4444,
+          emissive: new THREE.Color(0xef4444),
+          emissiveIntensity: 0.6,
+        });
+
+        if (type === 'bus') {
+          // Thai School Bus (Yellow with royal blue stripe!)
+          const hull = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.85, 2.1), bodyMat);
+          hull.position.y = 1.25;
+          hull.castShadow = true;
+          g.add(hull);
+
+          const stripe = new THREE.Mesh(new THREE.BoxGeometry(5.64, 0.34, 2.14), MATS.roofBlueRidge);
+          stripe.position.y = 0.95;
+          g.add(stripe);
+
+          const winStrip = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.68, 2.14), glassMat);
+          winStrip.position.set(0.1, 1.65, 0);
+          g.add(winStrip);
+
+          const roof = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.18, 1.9), MATS.wallWhite);
+          roof.position.y = 2.25;
+          g.add(roof);
+
+          // 4 wheels
+          [
+            [-1.7, -1.05],
+            [-1.7, 1.05],
+            [1.7, -1.05],
+            [1.7, 1.05],
+          ].forEach(([wx, wz]) => {
+            const w = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.28, 12), wheelMat);
+            w.rotation.x = Math.PI / 2;
+            w.position.set(wx, 0.42, wz);
+            g.add(w);
+          });
+
+          // Headlights (+X front) & Taillights (-X back)
+          [-0.65, 0.65].forEach((lz) => {
+            const hl = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.24, 0.34), carHeadlightMat);
+            hl.position.set(2.82, 0.78, lz);
+            g.add(hl);
+            const tl = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.24, 0.34), tailMat);
+            tl.position.set(-2.82, 0.78, lz);
+            g.add(tl);
+          });
+        } else {
+          // Compact Stylized Sedan / SUV
+          const lower = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.78, 1.72), bodyMat);
+          lower.position.y = 0.72;
+          lower.castShadow = true;
+          g.add(lower);
+
+          const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.68, 1.52), bodyMat);
+          cabin.position.set(-0.18, 1.38, 0);
+          cabin.castShadow = true;
+          g.add(cabin);
+
+          const windows = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.46, 1.56), glassMat);
+          windows.position.set(-0.18, 1.38, 0);
+          g.add(windows);
+
+          [
+            [-1.05, -0.88],
+            [-1.05, 0.88],
+            [1.05, -0.88],
+            [1.05, 0.88],
+          ].forEach(([wx, wz]) => {
+            const w = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.22, 10), wheelMat);
+            w.rotation.x = Math.PI / 2;
+            w.position.set(wx, 0.34, wz);
+            g.add(w);
+          });
+
+          [-0.52, 0.52].forEach((lz) => {
+            const hl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.2, 0.3), carHeadlightMat);
+            hl.position.set(1.72, 0.74, lz);
+            g.add(hl);
+            const tl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.2, 0.3), tailMat);
+            tl.position.set(-1.72, 0.74, lz);
+            g.add(tl);
+          });
+        }
+
+        worldGroup.add(g);
+        return g;
+      }
+
+      // Spawn School Bus & Vehicles on Front Main Road (Z=44.6 & Z=49.4) and South Road (X=51.4 & X=54.6)
+      const trafficSpecs = [
+        { type: 'bus', color: 0xfacc15, axis: 'x', lane: 44.6, dir: -1, pos: 32, speed: 6.2, min: -120, max: 120 },
+        { type: 'car', color: 0xef4444, axis: 'x', lane: 44.6, dir: -1, pos: -45, speed: 9.5, min: -120, max: 120 },
+        { type: 'car', color: 0xf8fafc, axis: 'x', lane: 49.4, dir: 1, pos: -60, speed: 8.8, min: -120, max: 120 },
+        { type: 'bus', color: 0xfbbf24, axis: 'x', lane: 49.4, dir: 1, pos: 18, speed: 6.5, min: -120, max: 120 },
+        { type: 'car', color: 0x38bdf8, axis: 'x', lane: 49.4, dir: 1, pos: 78, speed: 9.2, min: -120, max: 120 },
+        { type: 'car', color: 0x22c55e, axis: 'z', lane: 51.3, dir: -1, pos: 25, speed: 7.4, min: -105, max: 38 },
+        { type: 'car', color: 0xf97316, axis: 'z', lane: 54.7, dir: 1, pos: -48, speed: 7.8, min: -105, max: 38 },
+      ];
+
+      trafficSpecs.forEach((spec) => {
+        const mesh = buildVehicle(spec);
+        if (spec.axis === 'x') {
+          mesh.position.set(spec.pos, 0.08, spec.lane);
+          mesh.rotation.y = spec.dir > 0 ? 0 : Math.PI;
+        } else {
+          mesh.position.set(spec.lane, 0.08, spec.pos);
+          mesh.rotation.y = spec.dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+        }
+        vehicles.push({ mesh, ...spec });
+      });
+
+      /* =========================================================================
+       * 13. DRIFTING LOW-POLY CLOUDS & RAIN PARTICLE SYSTEM
+       * ========================================================================= */
+      const cloudGroup = new THREE.Group();
+      scene.add(cloudGroup);
+      const clouds = [];
+      const cloudMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.92,
+        metalness: 0,
+        flatShading: true,
+      });
+
+      for (let i = 0; i < 24; i++) {
+        const cg = new THREE.Group();
+        const puffs = 3 + (i % 3);
+        for (let p = 0; p < puffs; p++) {
+          const r = 2.6 + ((i + p) % 3) * 1.1;
+          const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), cloudMat);
+          puff.position.set((p - (puffs - 1) / 2) * 2.5, (p % 2) * 0.7, ((p * 7) % 3 - 1) * 1.1);
+          puff.scale.set(1.25, 0.72, 0.95);
+          cg.add(puff);
+        }
+        const cx = -135 + (i * 12.5) % 270;
+        const cy = 38 + (i % 4) * 5.2;
+        const cz = -110 + ((i * 37) % 220);
+        cg.position.set(cx, cy, cz);
+        const baseScale = 0.75 + (i % 4) * 0.24;
+        cg.scale.setScalar(baseScale);
+        cloudGroup.add(cg);
+        clouds.push({
+          mesh: cg,
+          speed: 1.4 + (i % 5) * 0.45,
+          baseScale,
+          order: i / 24,
+        });
+      }
+
+      // Rain Streaks Particle System
+      const rainCount = 950;
+      const rainPositions = new Float32Array(rainCount * 6);
+      for (let i = 0; i < rainCount; i++) {
+        const rx = (Math.random() - 0.5) * 145;
+        const ry = Math.random() * 68;
+        const rz = (Math.random() - 0.5) * 135;
+        rainPositions[i * 6] = rx;
+        rainPositions[i * 6 + 1] = ry;
+        rainPositions[i * 6 + 2] = rz;
+        rainPositions[i * 6 + 3] = rx - 0.35;
+        rainPositions[i * 6 + 4] = ry - 2.3;
+        rainPositions[i * 6 + 5] = rz;
+      }
+      const rainGeo = new THREE.BufferGeometry();
+      rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+      const rainMat = new THREE.LineBasicMaterial({
+        color: 0xcbe7ff,
+        transparent: true,
+        opacity: 0.48,
+      });
+      const rainLines = new THREE.LineSegments(rainGeo, rainMat);
+      rainLines.visible = false;
+      scene.add(rainLines);
+
+      /* =========================================================================
+       * 14. FLOATING 3D LABELS (CSS2DRenderer)
+       * ========================================================================= */
+      LANDMARKS.forEach((lm) => {
+        const div = document.createElement('div');
+        div.className = 'campus-label';
+        div.innerHTML = `<span class="lbl-dot" style="background:${lm.color}"></span><span>${lm.shortName}</span>`;
+        div.addEventListener('pointerdown', (e) => e.stopPropagation());
+        div.addEventListener('click', (e) => {
+          e.stopPropagation();
+          audioEngine.playClick(620);
+          selectLandmark(lm.id, true);
+        });
+
+        const labelObj = new CSS2DObject(div);
+        labelObj.position.set(lm.pos[0], lm.pos[1], lm.pos[2]);
+        scene.add(labelObj);
+        labelElements.set(lm.id, div);
+      });
+
+      /* =========================================================================
+       * 15. APPLICATION STATE, DYNAMIC ENVIRONMENT & SMOOTH CAMERA FLY-TO
+       * ========================================================================= */
+      const state = {
+        hour: 10.5,
+        autoTime: false,
+        weather: 'sunny', // 'sunny' | 'cloudy' | 'rainy'
+        cloudDensity: 45,
+        viewMode: 'free', // 'free' | 'bird'
+        selectedId: null,
+        activeZone: 'all',
+        searchQuery: '',
+        labelsVisible: true,
+      };
+
+      // Smooth Fly-To Camera State (cancelled immediately on manual drag)
+      const fly = {
+        active: false,
+        targetPos: new THREE.Vector3(),
+        targetLook: new THREE.Vector3(),
+      };
+
+      function flyTo(posArr, lookArr) {
+        fly.targetPos.set(posArr[0], posArr[1], posArr[2]);
+        fly.targetLook.set(lookArr[0], lookArr[1], lookArr[2]);
+        fly.active = true;
+      }
+
+      controls.addEventListener('start', () => {
+        fly.active = false;
+      });
+
+      // Sky color keyframes across 24 hours
+      const SKY_KEYS = [
+        { h: 0, sky: 0x0b1530, sun: 0x6ea8fe, sunI: 0.22, hemiSky: 0x1e355e, hemiGnd: 0x0f1b2b, hemiI: 0.34 },
+        { h: 5.5, sky: 0x263459, sun: 0xffa06b, sunI: 0.45, hemiSky: 0x5c6894, hemiGnd: 0x2c363e, hemiI: 0.44 },
+        { h: 7.2, sky: 0x9bd6ff, sun: 0xffd79a, sunI: 1.55, hemiSky: 0xdff2ff, hemiGnd: 0x6d8e58, hemiI: 0.72 },
+        { h: 12.0, sky: 0x7bc8fa, sun: 0xfff8e7, sunI: 2.15, hemiSky: 0xd9f2ff, hemiGnd: 0x709656, hemiI: 0.82 },
+        { h: 16.5, sky: 0x99cef5, sun: 0xffdfab, sunI: 1.75, hemiSky: 0xffe4c4, hemiGnd: 0x6c8652, hemiI: 0.72 },
+        { h: 18.0, sky: 0xef8f63, sun: 0xff8a4c, sunI: 1.05, hemiSky: 0xf7a47e, hemiGnd: 0x45454a, hemiI: 0.56 },
+        { h: 19.6, sky: 0x142042, sun: 0x7cb0ff, sunI: 0.28, hemiSky: 0x243b68, hemiGnd: 0x121d2d, hemiI: 0.38 },
+        { h: 24.0, sky: 0x0b1530, sun: 0x6ea8fe, sunI: 0.22, hemiSky: 0x1e355e, hemiGnd: 0x0f1b2b, hemiI: 0.34 },
+      ];
+
+      const _cA = new THREE.Color();
+      const _cB = new THREE.Color();
+      const _skyCol = new THREE.Color();
+      const _overcastCol = new THREE.Color(0x6b7c93);
+      const _rainNightCol = new THREE.Color(0x0c1324);
+
+      function updateEnvironment() {
+        const h = ((state.hour % 24) + 24) % 24;
+
+        // Find bounding sky keyframes
+        let k0 = SKY_KEYS[0];
+        let k1 = SKY_KEYS[SKY_KEYS.length - 1];
+        for (let i = 0; i < SKY_KEYS.length - 1; i++) {
+          if (h >= SKY_KEYS[i].h && h <= SKY_KEYS[i + 1].h) {
+            k0 = SKY_KEYS[i];
+            k1 = SKY_KEYS[i + 1];
+            break;
+          }
+        }
+        const span = Math.max(0.001, k1.h - k0.h);
+        const t = THREE.MathUtils.smoothstep((h - k0.h) / span, 0, 1);
+
+        _cA.setHex(k0.sky);
+        _cB.setHex(k1.sky);
+        _skyCol.copy(_cA).lerp(_cB, t);
+
+        // Weather tint modulation
+        const isCloudy = state.weather === 'cloudy';
+        const isRainy = state.weather === 'rainy';
+        const isNight = h < 5.7 || h > 18.8;
+        const nightFactor = THREE.MathUtils.clamp(
+          h >= 17.5 ? (h - 17.5) / 1.8 : h <= 6.8 ? (6.8 - h) / 1.8 : 0,
+          0,
+          1
+        );
+
+        if (isCloudy) {
+          _skyCol.lerp(isNight ? _rainNightCol : _overcastCol, 0.38);
+        } else if (isRainy) {
+          _skyCol.lerp(isNight ? _rainNightCol : new THREE.Color(0x4b5c72), 0.62);
+        }
+
+        scene.background.copy(_skyCol);
+        scene.fog.color.copy(_skyCol);
+        scene.fog.density = isRainy ? 0.0056 : isCloudy ? 0.0042 : 0.003;
+
+        // Sun & Moon arc (East -Z rises at 6:00, overhead at 12:00, West +Z sets at 18:00)
+        const sunAngle = ((h - 6) / 12) * Math.PI;
+        const sunElev = Math.sin(sunAngle);
+        const sunHoriz = Math.cos(sunAngle);
+        const orbitR = 130;
+
+        sunOrb.position.set(sunHoriz * 55, sunElev * orbitR, -sunHoriz * orbitR * 0.85);
+        sunOrb.visible = sunElev > -0.08 && !isRainy;
+
+        moonOrb.position.set(-sunHoriz * 48, -sunElev * orbitR, sunHoriz * orbitR * 0.85);
+        moonOrb.visible = -sunElev > -0.05 && !isRainy;
+
+        // Directional light follows sun during day, soft moonlight at night
+        if (sunElev > 0.04) {
+          sunLight.position.copy(sunOrb.position).normalize().multiplyScalar(115);
+        } else {
+          sunLight.position.copy(moonOrb.position).normalize().multiplyScalar(115);
+        }
+
+        const weatherLightMult = isRainy ? 0.52 : isCloudy ? 0.74 : 1.0;
+        sunLight.color.setHex(k0.sun).lerp(_cB.setHex(k1.sun), t);
+        sunLight.intensity = THREE.MathUtils.lerp(k0.sunI, k1.sunI, t) * weatherLightMult;
+
+        hemiLight.color.setHex(k0.hemiSky).lerp(_cB.setHex(k1.hemiSky), t);
+        hemiLight.groundColor.setHex(k0.hemiGnd).lerp(_cB.setHex(k1.hemiGnd), t);
+        hemiLight.intensity = THREE.MathUtils.lerp(k0.hemiI, k1.hemiI, t) * (isRainy ? 0.82 : 1.0);
+        scene.environmentIntensity = THREE.MathUtils.lerp(0.48, 0.16, nightFactor);
+
+        // Stars visibility
+        starMat.opacity = isRainy ? 0 : Math.max(0, (nightFactor - 0.25) * 1.25);
+
+        // Automatic Building Windows, Streetlamps & Headlights Glow at Dusk/Night
+        const glowAmt = THREE.MathUtils.smoothstep(nightFactor, 0.15, 0.85);
+        nightWindowMats.forEach((m) => (m.emissiveIntensity = glowAmt * 1.35));
+        lampBulbMat.emissiveIntensity = glowAmt * 2.2;
+        lampGlowPools.forEach((m) => (m.opacity = glowAmt * 0.52));
+        carHeadlightMat.emissiveIntensity = 0.15 + glowAmt * 2.2;
+
+        nightLights[0].intensity = glowAmt * 24;
+        nightLights[1].intensity = glowAmt * 16;
+        nightLights[2].intensity = glowAmt * 18;
+
+        // Cloud appearance & density
+        const effectiveDensity = Math.max(
+          state.cloudDensity / 100,
+          isRainy ? 0.88 : isCloudy ? 0.72 : 0
+        );
+        const cloudColorHex = isRainy ? 0x64748b : isCloudy ? 0xcbd5e1 : 0xffffff;
+        cloudMat.color.setHex(cloudColorHex).lerp(new THREE.Color(0x28354d), nightFactor * 0.72);
+        clouds.forEach((c) => {
+          c.mesh.visible = c.order < effectiveDensity;
+          const s = c.baseScale * (isRainy ? 1.28 : isCloudy ? 1.15 : 1.0);
+          c.mesh.scale.setScalar(s);
+        });
+
+        // Rain toggle & wet asphalt sheen
+        rainLines.visible = isRainy;
+        MATS.asphalt.roughness = isRainy ? 0.32 : 0.85;
+        mainRoadMat.roughness = isRainy ? 0.34 : 0.82;
+
+        // Sync UI adaptive day/night glass theme & clock display
+        document.body.classList.toggle('night-ui', nightFactor > 0.55);
+        const hh = Math.floor(h);
+        const mm = Math.floor((h - hh) * 60);
+        document.getElementById('time-display').textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')} น.`;
+
+        let period = 'กลางวัน';
+        if (h >= 5.5 && h < 9.5) period = 'เช้า';
+        else if (h >= 9.5 && h < 16.5) period = 'กลางวัน';
+        else if (h >= 16.5 && h < 19.0) period = 'เย็น';
+        else period = 'กลางคืน';
+        document.getElementById('time-period-text').textContent = period;
+      }
+
+      /* =========================================================================
+       * 16. SELECTION, RAYCASTING & UI SYNCHRONIZATION
+       * ========================================================================= */
+      const infoCard = document.getElementById('info-card');
+      const infoKicker = document.getElementById('info-kicker');
+      const infoTitle = document.getElementById('info-title');
+      const infoDesc = document.getElementById('info-desc');
+      const infoMeta = document.getElementById('info-meta');
+      const buildingListEl = document.getElementById('building-list');
+      const buildingCountEl = document.getElementById('building-count');
+
+      function renderBuildingList() {
+        const q = state.searchQuery.trim().toLowerCase();
+        const filtered = LANDMARKS.filter((lm) => {
+          const zoneOk = state.activeZone === 'all' || lm.zone === state.activeZone;
+          const qOk =
+            !q ||
+            lm.name.toLowerCase().includes(q) ||
+            lm.shortName.toLowerCase().includes(q) ||
+            lm.facilities.toLowerCase().includes(q);
+          return zoneOk && qOk;
+        });
+
+        buildingCountEl.textContent = `${filtered.length} จุด`;
+        buildingListEl.innerHTML = '';
+
+        if (filtered.length === 0) {
+          buildingListEl.innerHTML = `<div style="padding:18px 10px;text-align:center;font-size:12.5px;color:var(--text-muted)">ไม่พบอาคารที่ค้นหา</div>`;
+          return;
+        }
+
+        filtered.forEach((lm) => {
+          const btn = document.createElement('button');
+          btn.className = `building-item${state.selectedId === lm.id ? ' active' : ''}`;
+          btn.innerHTML = `
+            <span class="b-swatch" style="background:${lm.color}"></span>
+            <div class="b-meta">
+              <div class="b-name">${lm.name}</div>
+              <div class="b-sub">${ZONE_LABELS[lm.zone]}</div>
+            </div>
+          `;
+          btn.addEventListener('click', () => {
+            audioEngine.playClick(580);
+            selectLandmark(lm.id, true);
+          });
+          buildingListEl.appendChild(btn);
+        });
+      }
+
+      function selectLandmark(id, shouldFly = true) {
+        state.selectedId = id;
+        const lm = LANDMARKS.find((l) => l.id === id);
+
+        labelElements.forEach((el, key) => {
+          el.classList.toggle('selected', key === id);
+        });
+
+        renderBuildingList();
+
+        if (!lm) {
+          infoCard.classList.remove('visible');
+          return;
+        }
+
+        infoKicker.textContent = ZONE_LABELS[lm.zone];
+        infoTitle.textContent = lm.name;
+        infoDesc.textContent = lm.desc;
+        infoMeta.innerHTML = `<span>${lm.floors}</span><span>·</span><span>${lm.facilities}</span>`;
+        infoCard.classList.add('visible');
+
+        if (shouldFly) {
+          setViewModeUI('free');
+          flyTo(lm.camPos, lm.camTarget);
+        }
+      }
+
+      // Raycasting on 3D Canvas (distinguishes quick clicks from camera drag)
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let pointerDownPos = { x: 0, y: 0 };
+      let lastHoverCheck = 0;
+
+      renderer.domElement.addEventListener('pointerdown', (e) => {
+        pointerDownPos.x = e.clientX;
+        pointerDownPos.y = e.clientY;
+      });
+
+      renderer.domElement.addEventListener('pointermove', (e) => {
+        const now = performance.now();
+        if (now - lastHoverCheck < 55) return;
+        lastHoverCheck = now;
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(clickTargets, false);
+        renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
+      });
+
+      renderer.domElement.addEventListener('pointerup', (e) => {
+        const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+        if (dist > 6) return; // User was dragging orbit camera
+
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(clickTargets, false);
+        if (hits.length > 0) {
+          const lmId = hits[0].object.userData.landmarkId;
+          if (lmId) {
+            audioEngine.playClick(620);
+            selectLandmark(lmId, true);
+          }
+        }
+      });
+
+      /* =========================================================================
+       * 17. INTERACTIVE 2D MINIMAP RENDERER
+       * ========================================================================= */
+      const minimapCanvas = document.getElementById('minimap-canvas');
+      const mctx = minimapCanvas.getContext('2d');
+      const _camDir = new THREE.Vector3();
+
+      // World bounds mapped onto minimap canvas: X [-52..60], Z [-44..54]
+      const MAP_BOUNDS = { minX: -52, maxX: 60, minZ: -44, maxZ: 54 };
+      function worldToMap(wx, wz) {
+        const u = (wx - MAP_BOUNDS.minX) / (MAP_BOUNDS.maxX - MAP_BOUNDS.minX);
+        const v = (wz - MAP_BOUNDS.minZ) / (MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ);
+        return [u * minimapCanvas.width, v * minimapCanvas.height];
+      }
+
+      function mapToWorld(mx, my) {
+        const u = mx / minimapCanvas.width;
+        const v = my / minimapCanvas.height;
+        return [
+          MAP_BOUNDS.minX + u * (MAP_BOUNDS.maxX - MAP_BOUNDS.minX),
+          MAP_BOUNDS.minZ + v * (MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ),
+        ];
+      }
+
+      function drawMinimap() {
+        const W = minimapCanvas.width;
+        const H = minimapCanvas.height;
+        const isNight = document.body.classList.contains('night-ui');
+
+        mctx.clearRect(0, 0, W, H);
+        // Meadow backdrop
+        mctx.fillStyle = isNight ? '#14261f' : '#9ad17a';
+        mctx.fillRect(0, 0, W, H);
+
+        // Campus yard pad
+        const [cx1, cz1] = worldToMap(-46, -40);
+        const [cx2, cz2] = worldToMap(46, 40);
+        mctx.fillStyle = isNight ? '#1d3629' : '#b7e394';
+        mctx.fillRect(cx1, cz1, cx2 - cx1, cz2 - cz1);
+        mctx.strokeStyle = '#f472b6';
+        mctx.lineWidth = 2.5;
+        mctx.strokeRect(cx1, cz1, cx2 - cx1, cz2 - cz1);
+
+        // Roads
+        mctx.fillStyle = isNight ? '#334155' : '#64748b';
+        const drawMapRect = (wx, wz, ww, wd) => {
+          const [x1, y1] = worldToMap(wx, wz);
+          const [x2, y2] = worldToMap(wx + ww, wz + wd);
+          mctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+        };
+        drawMapRect(-52, 42.5, 112, 9.5); // Front main road
+        drawMapRect(49.5, -44, 7.2, 98); // South road
+        drawMapRect(-28.7, -28, 5.4, 71); // Left internal avenue
+        drawMapRect(19, -26, 5.0, 62); // Right internal avenue
+        drawMapRect(-28, -28.4, 54, 5.2); // Back avenue
+        drawMapRect(-28, 29.5, 50, 4.6); // Front cross road
+
+        // Landmarks footprints
+        LANDMARKS.forEach((lm) => {
+          const [rx, rz, rw, rd] = lm.minimapRect;
+          const [x1, y1] = worldToMap(rx, rz);
+          const [x2, y2] = worldToMap(rx + rw, rz + rd);
+          mctx.fillStyle = lm.color;
+          mctx.fillRect(x1, y1, Math.max(6, x2 - x1), Math.max(6, y2 - y1));
+
+          if (state.selectedId === lm.id) {
+            mctx.strokeStyle = '#fef08a';
+            mctx.lineWidth = 3;
+            mctx.strokeRect(x1 - 2, y1 - 2, Math.max(6, x2 - x1) + 4, Math.max(6, y2 - y1) + 4);
+          }
+        });
+
+        // Camera Position & Viewing Direction Cone
+        const [camMx, camMy] = worldToMap(
+          THREE.MathUtils.clamp(camera.position.x, MAP_BOUNDS.minX + 3, MAP_BOUNDS.maxX - 3),
+          THREE.MathUtils.clamp(camera.position.z, MAP_BOUNDS.minZ + 3, MAP_BOUNDS.maxZ - 3)
+        );
+        camera.getWorldDirection(_camDir);
+        const angle = Math.atan2(_camDir.z, _camDir.x);
+
+        // FOV Wedge
+        mctx.save();
+        mctx.translate(camMx, camMy);
+        mctx.beginPath();
+        mctx.moveTo(0, 0);
+        mctx.arc(0, 0, 42, angle - 0.45, angle + 0.45);
+        mctx.closePath();
+        const grad = mctx.createRadialGradient(0, 0, 2, 0, 0, 42);
+        grad.addColorStop(0, 'rgba(37, 99, 235, 0.55)');
+        grad.addColorStop(1, 'rgba(37, 99, 235, 0.04)');
+        mctx.fillStyle = grad;
+        mctx.fill();
+
+        // Camera dot
+        mctx.beginPath();
+        mctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+        mctx.fillStyle = '#2563eb';
+        mctx.fill();
+        mctx.strokeStyle = '#ffffff';
+        mctx.lineWidth = 2.2;
+        mctx.stroke();
+        mctx.restore();
+      }
+
+      minimapCanvas.addEventListener('click', (e) => {
+        const rect = minimapCanvas.getBoundingClientRect();
+        const mx = ((e.clientX - rect.left) / rect.width) * minimapCanvas.width;
+        const my = ((e.clientY - rect.top) / rect.height) * minimapCanvas.height;
+        const [wx, wz] = mapToWorld(mx, my);
+        audioEngine.playClick(560);
+        flyTo([wx, Math.max(24, camera.position.y * 0.72), wz + 24], [wx, 1.5, wz]);
+      });
+
+      /* =========================================================================
+       * 18. WIRE ALL UI EVENT HANDLERS
+       * ========================================================================= */
+      // Top Bar Actions
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        audioEngine.playClick(520);
+        selectLandmark(null, false);
+        setViewModeUI('free');
+        setDockActive('overview');
+        flyTo(CAMERA_PRESETS.overview.pos, CAMERA_PRESETS.overview.target);
+      });
+
+      const btnAutoRotate = document.getElementById('btn-autorotate');
+      btnAutoRotate.addEventListener('click', () => {
+        controls.autoRotate = !controls.autoRotate;
+        btnAutoRotate.classList.toggle('active', controls.autoRotate);
+        audioEngine.playClick(560);
+      });
+
+      const btnLabels = document.getElementById('btn-labels');
+      btnLabels.addEventListener('click', () => {
+        state.labelsVisible = !state.labelsVisible;
+        labelContainer.classList.toggle('labels-hidden', !state.labelsVisible);
+        btnLabels.classList.toggle('active', state.labelsVisible);
+        audioEngine.playClick(540);
+      });
+
+      const btnSound = document.getElementById('btn-sound');
+      btnSound.addEventListener('click', () => {
+        const on = audioEngine.toggle();
+        btnSound.classList.toggle('active', on);
+        document.getElementById('icon-sound-on').style.display = on ? 'block' : 'none';
+        document.getElementById('icon-sound-off').style.display = on ? 'none' : 'block';
+        document.getElementById('sound-label').textContent = on ? 'เสียง: เปิด' : 'เสียง: ปิด';
+      });
+
+      document.getElementById('btn-fullscreen').addEventListener('click', () => {
+        audioEngine.playClick(540);
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      });
+
+      // Side Panel Collapsers
+      document.getElementById('toggle-left').addEventListener('click', () => {
+        document.getElementById('left-wrap').classList.toggle('collapsed');
+        audioEngine.playClick(500);
+      });
+      document.getElementById('toggle-right').addEventListener('click', () => {
+        document.getElementById('right-wrap').classList.toggle('collapsed');
+        audioEngine.playClick(500);
+      });
+
+      // Left Panel Search & Zone Tabs
+      document.getElementById('search-input').addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        renderBuildingList();
+      });
+
+      document.querySelectorAll('#zone-tabs .zone-tab').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          state.activeZone = tab.dataset.zone;
+          document.querySelectorAll('#zone-tabs .zone-tab').forEach((b) => b.classList.toggle('active', b === tab));
+          audioEngine.playClick(520);
+          renderBuildingList();
+        });
+      });
+
+      // Right Panel Time Controls
+      const timeSlider = document.getElementById('time-slider');
+      const timePresetBtns = document.querySelectorAll('#time-presets .seg-btn');
+
+      function setHour(h) {
+        state.hour = h;
+        timeSlider.value = String(h);
+        timePresetBtns.forEach((b) => {
+          b.classList.toggle('active', Math.abs(parseFloat(b.dataset.hour) - h) < 0.8);
+        });
+        updateEnvironment();
+      }
+
+      timePresetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          audioEngine.playClick(580);
+          setHour(parseFloat(btn.dataset.hour));
+        });
+      });
+
+      timeSlider.addEventListener('input', (e) => {
+        setHour(parseFloat(e.target.value));
+      });
+
+      const btnTimePlay = document.getElementById('btn-time-play');
+      btnTimePlay.addEventListener('click', () => {
+        state.autoTime = !state.autoTime;
+        btnTimePlay.classList.toggle('active', state.autoTime);
+        document.getElementById('icon-play').style.display = state.autoTime ? 'none' : 'block';
+        document.getElementById('icon-pause').style.display = state.autoTime ? 'block' : 'none';
+        audioEngine.playClick(560);
+      });
+
+      // Right Panel Weather & Cloud Density
+      const weatherNames = { sunny: 'แดดออก', cloudy: 'เมฆมาก', rainy: 'ฝนตก' };
+      const weatherBtns = document.querySelectorAll('#weather-btns .seg-btn');
+      const cloudSlider = document.getElementById('cloud-slider');
+      const cloudDisplay = document.getElementById('cloud-display');
+
+      weatherBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.weather = btn.dataset.weather;
+          weatherBtns.forEach((b) => b.classList.toggle('active', b === btn));
+          document.getElementById('weather-display').textContent = weatherNames[state.weather];
+          if (state.weather === 'cloudy' && state.cloudDensity < 70) {
+            state.cloudDensity = 75;
+            cloudSlider.value = '75';
+            cloudDisplay.textContent = '75%';
+          } else if (state.weather === 'rainy' && state.cloudDensity < 85) {
+            state.cloudDensity = 92;
+            cloudSlider.value = '92';
+            cloudDisplay.textContent = '92%';
+          } else if (state.weather === 'sunny' && state.cloudDensity > 55) {
+            state.cloudDensity = 38;
+            cloudSlider.value = '38';
+            cloudDisplay.textContent = '38%';
+          }
+          audioEngine.playClick(560);
+          updateEnvironment();
+        });
+      });
+
+      cloudSlider.addEventListener('input', (e) => {
+        state.cloudDensity = parseInt(e.target.value, 10);
+        cloudDisplay.textContent = `${state.cloudDensity}%`;
+        updateEnvironment();
+      });
+
+      // Right Panel View Mode
+      const viewModeBtns = document.querySelectorAll('#view-mode-btns .seg-btn');
+      function setViewModeUI(mode) {
+        state.viewMode = mode;
+        viewModeBtns.forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+      }
+
+      viewModeBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.mode;
+          setViewModeUI(mode);
+          audioEngine.playClick(580);
+          if (mode === 'bird') {
+            selectLandmark(null, false);
+            flyTo(CAMERA_PRESETS.bird.pos, CAMERA_PRESETS.bird.target);
+          } else {
+            flyTo(CAMERA_PRESETS.overview.pos, CAMERA_PRESETS.overview.target);
+          }
+        });
+      });
+
+      // Building Detail Card Navigation
+      document.getElementById('info-close').addEventListener('click', () => {
+        audioEngine.playClick(480);
+        selectLandmark(null, false);
+      });
+      document.getElementById('info-overview').addEventListener('click', () => {
+        audioEngine.playClick(520);
+        selectLandmark(null, false);
+        setDockActive('overview');
+        flyTo(CAMERA_PRESETS.overview.pos, CAMERA_PRESETS.overview.target);
+      });
+      document.getElementById('info-prev').addEventListener('click', () => {
+        const idx = LANDMARKS.findIndex((l) => l.id === state.selectedId);
+        const nextIdx = (idx - 1 + LANDMARKS.length) % LANDMARKS.length;
+        audioEngine.playClick(560);
+        selectLandmark(LANDMARKS[nextIdx].id, true);
+      });
+      document.getElementById('info-next').addEventListener('click', () => {
+        const idx = LANDMARKS.findIndex((l) => l.id === state.selectedId);
+        const nextIdx = (idx + 1) % LANDMARKS.length;
+        audioEngine.playClick(600);
+        selectLandmark(LANDMARKS[nextIdx].id, true);
+      });
+
+      // Bottom Camera Dock
+      const dockBtns = document.querySelectorAll('#camera-dock .dock-btn');
+      function setDockActive(preset) {
+        dockBtns.forEach((b) => b.classList.toggle('active', b.dataset.preset === preset));
+      }
+      dockBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const presetKey = btn.dataset.preset;
+          setDockActive(presetKey);
+          setViewModeUI('free');
+          audioEngine.playClick(560);
+          if (presetKey === 'building6') {
+            selectLandmark('building6', true);
+          } else {
+            selectLandmark(null, false);
+            const p = CAMERA_PRESETS[presetKey];
+            if (p) flyTo(p.pos, p.target);
+          }
+        });
+      });
+
+      // Responsive Resize Handler
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        labelRenderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      /* =========================================================================
+       * 19. ANIMATION LOOP (PACED CLEANLY FOR BOTH GPU & SOFTWARE WEBGL)
+       * ========================================================================= */
+      renderBuildingList();
+      updateEnvironment();
+
+      if (!isSoftwareGl) {
+        renderer.compile(scene, camera);
+      }
+
+      // Hide loading overlay smoothly once scene is ready
+      requestAnimationFrame(() => {
+        document.getElementById('loading-screen').classList.add('hidden');
+      });
+
+      // On smaller screens start with side panels collapsed to keep 3D viewport open
+      if (window.innerWidth < 1100) {
+        document.getElementById('left-wrap').classList.add('collapsed');
+        document.getElementById('right-wrap').classList.add('collapsed');
+      }
+
+      const clock = new THREE.Clock();
+      let minimapAccum = 0;
+      let frameId = 0;
+
+      function afterDraw(cb) {
+        const gl = renderer.getContext();
+        const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        if (!sync) {
+          frameId = window.setTimeout(cb, 80);
+          return;
+        }
+        gl.flush();
+        const poll = () => {
+          const status = gl.getSyncParameter(sync, gl.SYNC_STATUS);
+          if (status === gl.UNSIGNALED) {
+            frameId = window.setTimeout(poll, 5);
+          } else {
+            gl.deleteSync(sync);
+            frameId = window.setTimeout(cb, 80);
+          }
+        };
+        frameId = window.setTimeout(poll, 5);
+      }
+
+      function animate() {
+        const dt = Math.min(clock.getDelta(), 0.1);
+        const elapsed = clock.elapsedTime;
+
+        // 1. Optional Automatic Day/Night Time Progression
+        if (state.autoTime) {
+          state.hour = (state.hour + dt * 0.65) % 24;
+          timeSlider.value = String(state.hour);
+          updateEnvironment();
+        }
+
+        // 2. Smooth Exponentially Damped Camera Fly-To
+        if (fly.active) {
+          const lambda = 4.6;
+          camera.position.x = THREE.MathUtils.damp(camera.position.x, fly.targetPos.x, lambda, dt);
+          camera.position.y = THREE.MathUtils.damp(camera.position.y, fly.targetPos.y, lambda, dt);
+          camera.position.z = THREE.MathUtils.damp(camera.position.z, fly.targetPos.z, lambda, dt);
+
+          controls.target.x = THREE.MathUtils.damp(controls.target.x, fly.targetLook.x, lambda, dt);
+          controls.target.y = THREE.MathUtils.damp(controls.target.y, fly.targetLook.y, lambda, dt);
+          controls.target.z = THREE.MathUtils.damp(controls.target.z, fly.targetLook.z, lambda, dt);
+
+          if (
+            camera.position.distanceTo(fly.targetPos) < 0.25 &&
+            controls.target.distanceTo(fly.targetLook) < 0.25
+          ) {
+            fly.active = false;
+          }
+        }
+
+        controls.update();
+
+        // 3. Waving Thai Flag Vertex Animation
+        if (flagGeometry && flagBasePos) {
+          const posAttr = flagGeometry.attributes.position;
+          const arr = posAttr.array;
+          for (let i = 0; i < posAttr.count; i++) {
+            const bx = flagBasePos[i * 3];
+            const by = flagBasePos[i * 3 + 1];
+            const factor = bx / 3.9;
+            arr[i * 3 + 2] = Math.sin(bx * 2.1 - elapsed * 5.2) * 0.26 * factor + Math.cos(by * 2.0 - elapsed * 3.5) * 0.06 * factor;
+          }
+          posAttr.needsUpdate = true;
+        }
+
+        // 4. Drifting Clouds
+        for (let i = 0; i < clouds.length; i++) {
+          const c = clouds[i];
+          if (!c.mesh.visible) continue;
+          c.mesh.position.x += c.speed * dt;
+          if (c.mesh.position.x > 145) c.mesh.position.x = -145;
+        }
+
+        // 5. Moving School Buses & Traffic
+        for (let i = 0; i < vehicles.length; i++) {
+          const v = vehicles[i];
+          v.pos += v.dir * v.speed * dt;
+          if (v.dir > 0 && v.pos > v.max) v.pos = v.min;
+          if (v.dir < 0 && v.pos < v.min) v.pos = v.max;
+          if (v.axis === 'x') v.mesh.position.x = v.pos;
+          else v.mesh.position.z = v.pos;
+        }
+
+        // 6. Falling Rain Streaks
+        if (rainLines.visible) {
+          const arr = rainGeo.attributes.position.array;
+          const fall = 46 * dt;
+          for (let i = 0; i < rainCount; i++) {
+            const idx = i * 6;
+            arr[idx + 1] -= fall;
+            arr[idx + 4] -= fall;
+            if (arr[idx + 1] < 0) {
+              const ry = 62 + Math.random() * 10;
+              arr[idx + 1] = ry;
+              arr[idx + 4] = ry - 2.3;
+            }
+          }
+          rainGeo.attributes.position.needsUpdate = true;
+        }
+
+        // 7. Procedural Nature Audio Update
+        const isNightNow = state.hour < 5.7 || state.hour > 18.8;
+        audioEngine.update(dt, isNightNow, state.weather === 'rainy');
+
+        // 8. Render 3D Scene & Floating CSS2D Labels
+        renderer.render(scene, camera);
+        labelRenderer.render(scene, camera);
+
+        // 9. Update 2D Minimap (~20fps)
+        minimapAccum += dt;
+        if (minimapAccum >= 0.05) {
+          minimapAccum = 0;
+          drawMinimap();
+        }
+
+        if (isSoftwareGl) afterDraw(animate);
+        else frameId = requestAnimationFrame(animate);
+      }
+
+      drawMinimap();
+      animate();
+    </script>
+  </body>
+</html>

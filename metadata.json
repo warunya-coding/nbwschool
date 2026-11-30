@@ -1,0 +1,6 @@
+{
+  "name": "โรงเรียนหนองบัววิทยายน — แผนที่โรงเรียน 3 มิติ",
+  "description": "แผนที่โรงเรียนหนองบัววิทยายน 3 มิติแบบโต้ตอบได้ (Interactive 3D School Campus Map / Digital Twin) พร้อมระบบกลางวัน-กลางคืน สภาพอากาศ ป้ายชื่ออาคาร และแผนที่ย่อ",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
