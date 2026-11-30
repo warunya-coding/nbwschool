@@ -23,15 +23,6 @@
       rel="stylesheet"
     />
 
-    <script type="importmap">
-      {
-        "imports": {
-          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-        }
-      }
-    </script>
-
     <style>
       :root {
         --glass-bg: rgba(255, 255, 255, 0.84);
@@ -1279,13 +1270,13 @@
 
     <!-- Three.js Application (ES Module CDN) -->
     <script type="module">
-      import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-      import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js';
+      import * as THREE from 'https://esm.sh/three@0.170.0';
+      import { OrbitControls } from 'https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js';
       import {
         CSS2DRenderer,
         CSS2DObject,
-      } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/renderers/CSS2DRenderer.js';
-      import { RoomEnvironment } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/environments/RoomEnvironment.js';
+      } from 'https://esm.sh/three@0.170.0/examples/jsm/renderers/CSS2DRenderer.js';
+      import { RoomEnvironment } from 'https://esm.sh/three@0.170.0/examples/jsm/environments/RoomEnvironment.js';
 
       /* =========================================================================
        * 1. HARDWARE / SOFTWARE WEBGL DETECTION
@@ -1737,9 +1728,11 @@
       const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
       // Studio PBR Environment Reflections (RoomEnvironment)
+      const roomEnv = new RoomEnvironment();
       const pmremGenerator = new THREE.PMREMGenerator(renderer);
-      scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environment = pmremGenerator.fromScene(roomEnv, 0.04).texture;
       scene.environmentIntensity = 0.45;
+      roomEnv.dispose();
       pmremGenerator.dispose();
 
       // CSS2D Label Renderer
@@ -2169,8 +2162,10 @@
 
       // South Secondary Road (Right side, X = +53)
       const southRoadTex = roadTex.clone();
-      southRoadTex.needsUpdate = true;
+      southRoadTex.wrapS = THREE.RepeatWrapping;
+      southRoadTex.wrapT = THREE.RepeatWrapping;
       southRoadTex.repeat.set(16, 1);
+      southRoadTex.needsUpdate = true;
       const southRoadMat = new THREE.MeshStandardMaterial({ map: southRoadTex, roughness: 0.82, metalness: 0.05 });
       const southRoad = new THREE.Mesh(new THREE.PlaneGeometry(260, 7.8), southRoadMat);
       southRoad.rotation.x = -Math.PI / 2;
@@ -2753,8 +2748,6 @@
           if (i === 0) vaultShape.moveTo(px, py);
           else vaultShape.lineTo(px, py);
         }
-        vaultShape.lineTo(hw, 0);
-        vaultShape.lineTo(-hw, 0);
         vaultShape.closePath();
 
         const vaultGeo = new THREE.ExtrudeGeometry(vaultShape, { depth: d + 1.2, bevelEnabled: false });
@@ -3582,7 +3575,9 @@
       const _cB = new THREE.Color();
       const _skyCol = new THREE.Color();
       const _overcastCol = new THREE.Color(0x6b7c93);
+      const _rainDayCol = new THREE.Color(0x4b5c72);
       const _rainNightCol = new THREE.Color(0x0c1324);
+      const _nightCloudCol = new THREE.Color(0x28354d);
 
       function updateEnvironment() {
         const h = ((state.hour % 24) + 24) % 24;
@@ -3617,7 +3612,7 @@
         if (isCloudy) {
           _skyCol.lerp(isNight ? _rainNightCol : _overcastCol, 0.38);
         } else if (isRainy) {
-          _skyCol.lerp(isNight ? _rainNightCol : new THREE.Color(0x4b5c72), 0.62);
+          _skyCol.lerp(isNight ? _rainNightCol : _rainDayCol, 0.62);
         }
 
         scene.background.copy(_skyCol);
@@ -3672,7 +3667,7 @@
           isRainy ? 0.88 : isCloudy ? 0.72 : 0
         );
         const cloudColorHex = isRainy ? 0x64748b : isCloudy ? 0xcbd5e1 : 0xffffff;
-        cloudMat.color.setHex(cloudColorHex).lerp(new THREE.Color(0x28354d), nightFactor * 0.72);
+        cloudMat.color.setHex(cloudColorHex).lerp(_nightCloudCol, nightFactor * 0.72);
         clouds.forEach((c) => {
           c.mesh.visible = c.order < effectiveDensity;
           const s = c.baseScale * (isRainy ? 1.28 : isCloudy ? 1.15 : 1.0);
@@ -4166,23 +4161,31 @@
       let frameId = 0;
 
       function afterDraw(cb) {
-        const gl = renderer.getContext();
-        const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-        if (!sync) {
-          frameId = window.setTimeout(cb, 80);
-          return;
-        }
-        gl.flush();
-        const poll = () => {
-          const status = gl.getSyncParameter(sync, gl.SYNC_STATUS);
-          if (status === gl.UNSIGNALED) {
-            frameId = window.setTimeout(poll, 5);
-          } else {
-            gl.deleteSync(sync);
+        try {
+          const gl = renderer.getContext();
+          const sync = gl && gl.fenceSync ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
+          if (!sync) {
             frameId = window.setTimeout(cb, 80);
+            return;
           }
-        };
-        frameId = window.setTimeout(poll, 5);
+          gl.flush();
+          const poll = () => {
+            try {
+              const status = gl.getSyncParameter(sync, gl.SYNC_STATUS);
+              if (status === gl.UNSIGNALED) {
+                frameId = window.setTimeout(poll, 5);
+              } else {
+                gl.deleteSync(sync);
+                frameId = window.setTimeout(cb, 80);
+              }
+            } catch {
+              frameId = window.setTimeout(cb, 80);
+            }
+          };
+          frameId = window.setTimeout(poll, 5);
+        } catch {
+          frameId = window.setTimeout(cb, 80);
+        }
       }
 
       function animate() {
