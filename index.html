@@ -1268,15 +1268,12 @@
       </div>
     </div>
 
-    <!-- Three.js Application (ES Module CDN) -->
+    <!-- Three.js Application (Bundled via Vite / Three.js) -->
     <script type="module">
-      import * as THREE from 'https://esm.sh/three@0.170.0';
-      import { OrbitControls } from 'https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js';
-      import {
-        CSS2DRenderer,
-        CSS2DObject,
-      } from 'https://esm.sh/three@0.170.0/examples/jsm/renderers/CSS2DRenderer.js';
-      import { RoomEnvironment } from 'https://esm.sh/three@0.170.0/examples/jsm/environments/RoomEnvironment.js';
+      import * as THREE from 'three';
+      import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+      import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+      import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
       /* =========================================================================
        * 1. HARDWARE / SOFTWARE WEBGL DETECTION
